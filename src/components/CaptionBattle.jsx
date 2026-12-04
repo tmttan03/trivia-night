@@ -65,6 +65,21 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
     sfx.chime(); onCelebrate?.();
   };
 
+  // Tournament flow runs itself: everyone submitted → voting; everyone voted → results
+  const voters = players.filter((p) => mine.some((c) => c.playerId !== p.id));
+  useEffect(() => {
+    if (!active) return;
+    if (phase === 'write' && players.length >= 2 && mine.length >= players.length) {
+      const t = setTimeout(() => setPhase('vote'), 1500); return () => clearTimeout(t);
+    }
+    if (phase === 'vote' && voters.length && qVotes.length >= voters.length && !config.stage?.awarded?.[q.id]) {
+      const t = setTimeout(showResults, 1500); return () => clearTimeout(t);
+    }
+  }, [active, phase, mine.length, players.length, qVotes.length]);
+  const topVotes = ranked[0] ? tally(ranked[0].id) : 0;
+  const champs = topVotes > 0 ? ranked.filter((c) => tally(c.id) === topVotes) : (mine.length === 1 ? mine : []);
+  const champ = champs[0];
+
   return (
     <div className="mt-4 flex-1 flex flex-col gap-4">
       {phase === 'idle' && (
@@ -86,7 +101,10 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
             <p className="text-6xl font-display my-3">{mine.length}<span className="text-white/40 text-2xl"> / {players.length}</span></p>
             <div className="flex flex-wrap justify-center gap-2 mb-3">{mine.map((c) => <span key={c.id} className="rounded-full bg-white/10 px-3 py-1 text-sm animate-pop">{team(c.teamId)?.emoji} {c.playerName} ✔</span>)}</div>
             {players.some((p) => p.bot) && <button className="btn-ghost text-sm mr-2" onClick={() => botsWrite(q.id, q.mode, players, mine)}>🤖 Bots answer</button>}
-            <button className="btn-primary text-lg" disabled={mine.length < 2} onClick={() => setPhase('vote')}><Vote /> Start voting</button>
+            {mine.length === 1
+              ? <button className="btn-gold text-lg" onClick={showResults}><Trophy /> Only 1 entry: crown the winner</button>
+              : <button className="btn-primary text-lg" disabled={mine.length < 2} onClick={() => setPhase('vote')}><Vote /> Start voting</button>}
+            <p className="text-xs text-white/50 mt-2">{mine.length < players.length ? 'Voting starts automatically when everyone has submitted.' : 'Everyone’s in! Starting the vote…'}</p>
           </div>
         </div>
       )}
@@ -108,6 +126,17 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
         </>
       )}
 
+      {phase === 'results' && champ && (
+        <div className="text-center rounded-3xl p-5 bg-gradient-to-r from-amber-500/30 via-neon/20 to-amber-500/30 border-2 border-neon animate-pop">
+          <p className="font-display text-2xl text-neon">🏆 {oneWord ? 'Word' : 'Caption'} Champion{champs.length > 1 ? 's (tie!)' : ''}</p>
+          {champs.map((c) => (
+            <div key={c.id} className="my-2">
+              <p className="text-3xl md:text-4xl font-bold">“{c.text}”</p>
+              <p className="text-lg text-white/80">by <b>{c.playerName}</b>{tally(c.id) ? ` · ${tally(c.id)} vote${tally(c.id) === 1 ? '' : 's'}` : ''}</p>
+            </div>
+          ))}
+        </div>
+      )}
       {phase === 'results' && oneWord && (
         <div className="flex flex-wrap justify-center items-center gap-x-6 gap-y-2 py-4">
           {ranked.map((c, i) => { const n = tally(c.id); return (

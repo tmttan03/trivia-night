@@ -6,14 +6,14 @@ import CaptionBattle, { JoinCard } from '../components/CaptionBattle.jsx';
 import { store, LIVE, resetGame } from '../lib/storage.js';
 import { addPoints, isIndividual, leaderboard } from '../lib/scoring.js';
 import ImpostorGame from '../components/ImpostorGame.jsx';
-import { ROUNDS, instructionFor } from '../lib/generator.js';
+import { ROUNDS, instructionFor, normalizeQ } from '../lib/generator.js';
 import { sfx, setMuted } from '../lib/sound.js';
 
 const LETTERS = 'ABCDEFGH';
 const OPT_COLORS = ['from-electric/80 to-purple-900', 'from-teal-500/80 to-teal-900', 'from-neon/80 to-amber-700', 'from-pink-500/80 to-rose-900'];
 
 export default function StageView({ config, saveConfig }) {
-  const questions = useMemo(() => config.rounds.filter((q) => q.enabled !== false), [config.rounds]);
+  const questions = useMemo(() => config.rounds.filter((q) => q.enabled !== false).map(normalizeQ), [config.rounds]);
   const stage = config.stage || { index: 0, revealed: false };
   const index = Math.min(stage.index || 0, Math.max(0, questions.length - 1));
   const q = questions[index];
@@ -282,7 +282,7 @@ export default function StageView({ config, saveConfig }) {
             {revealed && (q.note || q.category === 'award') && (
               <div className="mt-5 rounded-2xl bg-teal-500/15 border border-teal-300/40 p-4 animate-pop">
                 {q.category === 'award' && <p className="font-display text-2xl text-neon mb-1">🎖️ Award goes to: {q.answer}!</p>}
-                {q.note && <p className="text-lg whitespace-pre-line"><span className="font-bold text-teal-300">{q.category === 'lore' || q.category === 'baby' ? '✨ Reveal: ' : '💡 Did you know? '}</span>{q.note}</p>}
+                {q.note && <p className="text-lg whitespace-pre-line"><span className="font-bold text-teal-300">{['lore', 'baby', 'meme', 'height', 'birthday', 'award', 'custom'].includes(q.category) ? '✨ ' : '💡 Did you know? '}</span>{q.note}</p>}
               </div>
             )}
 

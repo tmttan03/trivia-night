@@ -175,8 +175,9 @@ export const store = isShared ? supabase : local;
 
 /** Live phone-play collections */
 export const LIVE = { players: 'players', captions: 'captions', votes: 'votes' };
+import { normalizeQ } from './generator.js';
 export const currentQuestion = (config) => {
-  const qs = (config?.rounds || []).filter((q) => q.enabled !== false);
+  const qs = (config?.rounds || []).filter((q) => q.enabled !== false).map(normalizeQ);
   const i = Math.min(config?.stage?.index || 0, Math.max(0, qs.length - 1));
   return qs[i];
 };

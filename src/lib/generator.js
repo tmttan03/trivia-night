@@ -46,21 +46,23 @@ export function generateRounds({ icebreakers, lore, custom }, submissions) {
   icebreakers.filter((q) => q.enabled !== false).forEach((q) => out.push({ ...q, id: uid(), round: 1, source: 'bank' }));
 
   // Round 2 — baby photos
-  // One "match the babies" board per group of up to 6 photos (instead of one question per baby)
+  // Sino 'To? is always a matching board: photos split evenly into boards of at most 6 (never a lone quiz question)
   const babies = shuffle(submissions.filter((s) => s.photo));
-  for (let g = 0; g < babies.length; g += 6) {
-    const group = babies.slice(g, g + 6);
-    if (group.length < 2) { // a lone leftover photo joins as a classic single question
-      const s = group[0];
-      out.push({ id: uid(), round: 2, category: 'baby', type: 'photo', points: 200, prompt: "Sino 'To? Who is this adorable baby?", photo: s.photo, answer: nameOf(s), options: choicesFor(nameOf(s), names), note: s.fullName || '', enabled: true });
-      continue;
+  if (babies.length) {
+    const boards = Math.ceil(babies.length / 6);
+    const size = Math.ceil(babies.length / boards);
+    for (let g = 0; g < babies.length; g += size) {
+      const group = babies.slice(g, g + size);
+      // With only 1–2 babies on a board, mix in other teammates' names so it isn't a giveaway
+      const extra = group.length < 3 ? shuffle([...new Set([...names, ...FILLER])].filter((n) => !group.some((s) => nameOf(s) === n))).slice(0, 4 - group.length) : [];
+      out.push({
+        id: uid(), round: 2, category: 'baby', type: 'match', points: 100,
+        prompt: group.length === 1 ? "Sino 'To? Who is this baby?" : "Sino 'To? Match each baby to the teammate!",
+        items: group.map((s) => ({ photo: s.photo, answer: nameOf(s) })),
+        options: shuffle([...group.map(nameOf), ...extra.filter((n, i, a) => a.indexOf(n) === i)]), answer: '',
+        note: '+100 for every baby you matched correctly 👶', enabled: true,
+      });
     }
-    out.push({
-      id: uid(), round: 2, category: 'baby', type: 'match', points: 100,
-      prompt: "Sino 'To? Match each baby to the teammate!",
-      items: group.map((s) => ({ photo: s.photo, answer: nameOf(s) })),
-      options: shuffle(group.map(nameOf)), answer: '', note: '+100 for every baby you matched correctly 👶', enabled: true,
-    });
   }
 
   // Round 3 — weird / good-times stories + lore
@@ -269,3 +271,8 @@ export function generateCustom(config, submissions, picks, { shuffleOrder = fals
   });
   return show;
 }
+
+/** Upgrade questions saved by older versions: a single baby-photo quiz becomes a 1-photo matching board. */
+export const normalizeQ = (q) => (q && q.type === 'photo' && q.photo
+  ? { ...q, type: 'match', points: q.points === 200 ? 100 : q.points, items: [{ photo: q.photo, answer: q.answer }], answer: '', note: q.note || '+100 for a correct match 👶' }
+  : q);
