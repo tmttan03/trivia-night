@@ -41,8 +41,8 @@ export async function sessionExists(code) {
 }
 export const HOST_PIN = env.VITE_HOST_PIN || '1234';
 // Supabase keys: VITE_* (manual) or NEXT_PUBLIC_* (added automatically by Vercel's Supabase integration)
-const SUPABASE_URL = env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_KEY = env.VITE_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL; // filled in by vite.config.js
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const isShared = Boolean(SUPABASE_URL && SUPABASE_KEY);
 function isSharedCfg() { return isShared; }
 
