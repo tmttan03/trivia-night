@@ -38,7 +38,7 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
   const ranked = [...mine].sort((a, b) => tally(b.id) - tally(a.id));
   const team = (id) => config.teams.find((t) => t.id === id);
 
-  const setPhase = (p) => { sfx.whoosh(); saveConfig({ ...config, stage: { ...config.stage, phase: p, battleQid: q.id } }); };
+  const setPhase = (p) => { sfx.whoosh(); saveConfig({ ...config, stage: { ...config.stage, phase: p, battleQid: q.id, ...(p === 'write' ? { revealed: false } : {}) } }); };
 
   // Jackbox-style: as soon as the prompt is on screen, phones get it. No extra host click needed.
   // A battle that was already scored (e.g. the host went back) reopens on its results instead.

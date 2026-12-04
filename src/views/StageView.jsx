@@ -122,9 +122,42 @@ export default function StageView({ config, saveConfig }) {
     );
   }
 
+  // FINAL RESULTS: podium after the last item
+  if (q && stage.finished) {
+    const podium = ranked.slice(0, 3);
+    const heights = ['h-56', 'h-40', 'h-32'];
+    const order = [1, 0, 2].filter((i) => podium[i]);
+    return (
+      <div className="bg-stage min-h-[calc(100vh-64px)] p-6 flex flex-col items-center gap-6">
+        <Confetti fire={confetti} />
+        <h1 className="font-display text-5xl md:text-7xl neon-title text-center mt-4">🏁 That’s a wrap!</h1>
+        <p className="text-xl text-white/70">{config.sessionName || 'Trivia Night'} · Final results</p>
+        <div className="flex items-end justify-center gap-4 w-full max-w-3xl mt-6">
+          {order.map((i) => (
+            <div key={podium[i].id} className="flex-1 flex flex-col items-center animate-pop" style={{ animationDelay: `${(2 - i) * 0.4}s` }}>
+              <span className="text-5xl mb-1">{['🥇', '🥈', '🥉'][i]}</span>
+              <p className="font-display text-xl md:text-2xl text-center">{podium[i].emoji} {podium[i].name}</p>
+              <p className="font-display text-3xl text-neon mb-2">{podium[i].score}</p>
+              <div className={`w-full ${heights[i]} rounded-t-2xl ${i === 0 ? 'bg-gradient-to-t from-amber-600 to-neon animate-glow' : 'bg-gradient-to-t from-purple-900 to-electric'} grid place-items-center font-display text-5xl`}>{i + 1}</div>
+            </div>
+          ))}
+        </div>
+        {ranked.length > 3 && (
+          <div className="card p-4 w-full max-w-3xl grid sm:grid-cols-2 gap-2">
+            {ranked.slice(3).map((r, i) => <div key={r.id} className="flex justify-between rounded-xl bg-black/30 px-4 py-2"><span>#{i + 4} {r.emoji} {r.name}</span><span className="font-display text-neon">{r.score}</span></div>)}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <button className="btn-ghost" onClick={() => setStage({ finished: false })}>← Back to last question</button>
+          <button className="btn-gold" onClick={async () => { if (await uiConfirm('Play again? Scores go to 0 and everyone returns to the lobby.')) await resetGame(config, saveConfig); }}>🔄 Play again</button>
+        </div>
+      </div>
+    );
+  }
+
   if (!q) return <div className="p-10 text-center text-white/60">No questions yet — open the Host Forge and click <b className="text-neon">Auto-Generate Rounds</b>.</div>;
   const pct = (left / duration) * 100;
-  const isFinal = index === questions.length - 1 && revealed;
+  const isLast = index === questions.length - 1;
 
   return (
     <div ref={rootRef} className="bg-stage min-h-[calc(100vh-64px)] flex flex-col lg:flex-row gap-4 p-4">
@@ -226,7 +259,7 @@ export default function StageView({ config, saveConfig }) {
                 {q.note && <p className="text-lg whitespace-pre-line"><span className="font-bold text-teal-300">{q.category === 'lore' || q.category === 'baby' ? '✨ Reveal: ' : '💡 Did you know? '}</span>{q.note}</p>}
               </div>
             )}
-            {isFinal && <p className="mt-6 text-center font-display text-3xl neon-title animate-pulse">🏁 That’s a wrap! {indiv ? 'Champion' : 'Champions'}: {ranked[0]?.name}</p>}
+
           </div>
         )}
 
@@ -243,7 +276,9 @@ export default function StageView({ config, saveConfig }) {
             </>
           )}
           <button className="btn-gold" onClick={reveal} disabled={revealed}><Eye size={16} />Reveal!</button>
-          <button className="btn-primary" onClick={() => go(1)} disabled={index === questions.length - 1}>Next <ChevronRight size={18} /></button>
+          {isLast
+            ? <button className="btn-gold" onClick={() => { sfx.chime(); setConfetti(Date.now()); setStage({ finished: true }); }}>🏆 Final results</button>
+            : <button className="btn-primary" onClick={() => go(1)}>Next <ChevronRight size={18} /></button>}
           <div className="ml-auto flex gap-1">
             <button className="btn-ghost p-2" onClick={() => setMute(!muted)}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>
             <button className="btn-ghost p-2" onClick={fullscreen}><Maximize size={16} /></button>

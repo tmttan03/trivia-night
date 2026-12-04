@@ -33,7 +33,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
     const [word, hint] = IMPOSTOR_WORDS[Math.floor(Math.random() * IMPOSTOR_WORDS.length)];
     const imposter = active[Math.floor(Math.random() * active.length)];
     sfx.whoosh();
-    saveConfig({ ...config, stage: { ...st, battleQid: q.id, phase: 'clue', imp: { gid: uid(), word, hint, impostorId: imposter.id, players: active.map((p) => p.id) } } });
+    saveConfig({ ...config, stage: { ...st, revealed: false, battleQid: q.id, phase: 'clue', imp: { gid: uid(), word, hint, impostorId: imposter.id, players: active.map((p) => p.id) } } });
   };
   const setPhase = (p) => { sfx.whoosh(); saveConfig({ ...config, stage: { ...st, phase: p } }); };
   const results = () => {
@@ -73,7 +73,8 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
           <p className="text-6xl font-display my-4">{gClues.length}<span className="text-white/40 text-2xl"> / {imp.players.length}</span></p>
           <div className="flex flex-wrap justify-center gap-2 mb-4">{gClues.map((c) => <span key={c.id} className="rounded-full bg-white/10 px-3 py-1 animate-pop">{team(c.teamId)?.emoji} {c.playerName} ✔</span>)}</div>
           {players.some((p) => p.bot) && <button className="btn-ghost text-sm mr-2" onClick={() => botsWrite(imp.gid, 'impostor', players, gClues, imp)}>🤖 Bots give clues</button>}
-          <button className="btn-primary text-lg" disabled={gClues.length < 3} onClick={() => setPhase('vote')}><Eye /> Show clues & vote</button>
+          <button className="btn-primary text-lg" disabled={gClues.length < 2} onClick={() => setPhase('vote')}><Eye /> Show clues & vote</button>
+          {gClues.length < 2 && <p className="text-xs text-white/50 mt-2">Needs at least 2 clues{players.some((p) => p.bot) ? ' (tip: 🤖 Bots give clues)' : ''}.</p>}
         </div>
       )}
 

@@ -67,7 +67,22 @@ export default function PlayView({ config }) {
         <button className="text-white/40 text-xs" onClick={async () => { if (await uiConfirm({ title: 'Leave the game?', message: 'You’ll need to join again, and your points stay with your old name.', okText: 'Leave', danger: true })) { localStorage.removeItem(ME_KEY); setMe(null); } }}>switch</button>
       </div>
 
-      {imp && phase !== 'idle' ? (
+      {config.stage?.finished ? (() => {
+        const rows = isIndividual(config)
+          ? Object.entries(config.scores || {}).sort((x, y) => y[1] - x[1])
+          : config.teams.map((t) => [t.id, t.score]).sort((x, y) => y[1] - x[1]);
+        const myKey = isIndividual(config) ? me.id : me.teamId;
+        const rank = rows.findIndex(([id]) => id === myKey) + 1;
+        const pts = rows.find(([id]) => id === myKey)?.[1] || 0;
+        return (
+          <div className="card p-8 text-center animate-pop">
+            <div className="text-7xl mb-2">{['🥇', '🥈', '🥉'][rank - 1] || '🎉'}</div>
+            <h3 className="font-display text-3xl neon-title">Game over!</h3>
+            <p className="text-white/70 mt-2">{rank ? `You finished #${rank} with ${pts} points.` : 'Thanks for playing!'}</p>
+            <p className="text-white/50 text-sm mt-1">Check the big screen for the podium 🏆</p>
+          </div>
+        );
+      })() : imp && phase !== 'idle' ? (
         !inImp ? (
           <div className="card p-8 text-center"><div className="text-5xl mb-2">🍿</div><p className="font-display text-xl text-neon">You joined after the words were dealt</p><p className="text-white/60">Watch this round — you’re in the next one!</p></div>
         ) : phase === 'clue' ? (
