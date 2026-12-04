@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Pencil, Plus, Trash2, Upload
 import { CategoryBadge, Modal, QuestionEditor } from '../components/ui.jsx';
 import { generateRounds, generateQuickShow, estimateSeconds, ROUNDS } from '../lib/generator.js';
 import { compressImage } from '../lib/image.js';
-import { store, uid, isShared, addBots, removeBots } from '../lib/storage.js';
+import { store, uid, isShared, addBots, removeBots, sessionUrl, GAME_ID, leaveSession } from '../lib/storage.js';
 import { DEMO_TEAMMATES } from '../data/seed.js';
 import { defaultConfig } from '../data/seed.js';
 import { playUrl, qrSrc } from '../components/CaptionBattle.jsx';
@@ -201,9 +201,10 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
             </div>
           </section>
           <section className="card p-5 space-y-3 md:col-span-2">
-            <h3 className="font-display text-lg text-teal-300">🔗 Share Links</h3>
+            <h3 className="font-display text-lg text-teal-300">🔗 Share Links · session <span className="text-neon">{GAME_ID}</span></h3>
+            <p className="text-xs text-white/50">Everyone can also open the site and type the code <b className="text-neon">{GAME_ID}</b>. <button className="underline" onClick={leaveSession}>Switch / create another session</button></p>
             {!isShared && <p className="text-xs text-neon">⚠️ Demo mode: links only work on this device. Connect Firebase (see README) so phones can submit and vote.</p>}
-            {[['📝 Submit secrets (before the event)', `${location.origin}${location.pathname}#submit`], ['🎮 Play / vote (during the event)', playUrl()]].map(([l, u]) => (
+            {[['📝 Submit secrets (before the event)', sessionUrl('submit')], ['🎮 Play / vote (during the event)', playUrl()]].map(([l, u]) => (
               <div key={u} className="flex items-center gap-3 flex-wrap">
                 <img src={qrSrc(u, 120)} alt="" className="w-20 h-20 rounded bg-white p-1" />
                 <div className="flex-1 min-w-0"><p className="font-bold text-sm">{l}</p><p className="font-mono text-xs text-white/60 break-all">{u}</p></div>

@@ -1,4 +1,4 @@
-# 🎤 Halosoft PH Trivia Night
+# 🎤 Trivia Night
 
 Jackbox-style trivia app — React + Vite + Tailwind + Lucide.
 
@@ -11,6 +11,12 @@ Jackbox-style trivia app — React + Vite + Tailwind + Lucide.
 | `/#stage` | Host (PIN) | Screen-share view: rounds, timer + sounds, blur/zoom baby photos, reveal + confetti, live scoreboard |
 
 Stage shortcuts: `←/→` navigate · `Space` start/pause timer · `R` reveal.
+
+## 🔑 Sessions (reuse for any group)
+Opening the site shows **Enter Game Code** / **Host a Session**.
+- **Create new session** (host PIN required): pick a name and a starter pack. **Halosoft PH pack** has all the lore, memes and inside jokes; **Generic pack** has warm-ups and party games only.
+- You get a code like `T9YEVM`. Every link you share contains it (`/?s=T9YEVM#submit`), or people can type it on the home page.
+- Each session has its own submissions, questions, teams, scores and players. Click the code chip in the header to switch sessions.
 
 ## Run locally
 ```bash

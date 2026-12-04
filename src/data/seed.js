@@ -105,6 +105,20 @@ export const DEFAULT_TEAMS = [
   { id: 't4', name: 'Pandesal Pushers', emoji: '🥖', score: 0 },
 ];
 
+/** Session templates: 'halosoft' = everything, 'generic' = warm-up bank + party games only (for other groups). */
+export const configFor = (template = 'halosoft', name = '') => {
+  const c = defaultConfig();
+  if (template === 'generic') {
+    c.lore = [];
+    c.custom = PARTY_PACK.filter((q) => q.mode === 'impostor').map((q) => ({ ...q, id: uid() }));
+    c.teams = [
+      { id: 't1', name: 'Team Kape', emoji: '☕', score: 0 }, { id: 't2', name: 'Team Bundok', emoji: '🏔️', score: 0 },
+      { id: 't3', name: 'Team Anime', emoji: '⛩️', score: 0 }, { id: 't4', name: 'Team Pandesal', emoji: '🥖', score: 0 },
+    ];
+  }
+  return { ...c, template, sessionName: name };
+};
+
 export const defaultConfig = () => ({
   teams: DEFAULT_TEAMS.map((t) => ({ ...t })),
   icebreakers: ICEBREAKERS.map((q) => ({ ...q })),

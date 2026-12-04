@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Loader2, PenLine, Send, Smartphone, Vote } from 'lucide-react';
-import { store, uid, LIVE, currentQuestion, isShared } from '../lib/storage.js';
+import { store, uid, LIVE, currentQuestion, isShared, GAME_ID } from '../lib/storage.js';
 
-const ME_KEY = 'trivia-player';
+const ME_KEY = `trivia-player:${GAME_ID}`;
 const loadMe = () => { try { return JSON.parse(localStorage.getItem(ME_KEY)); } catch { return null; } };
 
 export default function PlayView({ config }) {

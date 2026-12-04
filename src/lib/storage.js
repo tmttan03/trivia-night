@@ -11,7 +11,36 @@
  *   games/{GAME_ID}/submissions/{id}     → one teammate entry (includes compressed base64 photo)
  */
 const env = import.meta.env;
-export const GAME_ID = env.VITE_GAME_ID || 'halosoft-ph-trivia';
+/* ---------------- Sessions ----------------
+ * Each group plays in its own session (code like "HALO42"). The code comes from the URL (?s=CODE),
+ * otherwise from the last session used on this device. All data lives under games/{CODE}.
+ */
+const SESSION_KEY = 'trivia-session';
+const cleanCode = (c) => (c || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+const urlCode = cleanCode(new URLSearchParams(location.search).get('s'));
+if (urlCode) localStorage.setItem(SESSION_KEY, urlCode);
+export const GAME_ID = urlCode || cleanCode(localStorage.getItem(SESSION_KEY)) || '';
+export const hasSession = Boolean(GAME_ID);
+export const newCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+/** Switch to a session (full reload so every listener re-binds to the new code). */
+export function openSession(code, extra = {}) {
+  const c = cleanCode(code);
+  if (!c) return;
+  localStorage.setItem(SESSION_KEY, c);
+  const qs = new URLSearchParams({ s: c, ...extra });
+  location.href = `${location.pathname}?${qs}${location.hash || '#how'}`;
+}
+export function leaveSession() { localStorage.removeItem(SESSION_KEY); location.href = location.pathname; }
+/** Build a shareable link into this session. */
+export const sessionUrl = (view, query = '') => `${location.origin}${location.pathname}?s=${GAME_ID}#${view}${query}`;
+/** Sessions this device has hosted (for the "My sessions" list). */
+export const mySessions = () => { try { return JSON.parse(localStorage.getItem('trivia-my-sessions')) || []; } catch { return []; } };
+export const rememberSession = (s) => localStorage.setItem('trivia-my-sessions', JSON.stringify([s, ...mySessions().filter((x) => x.code !== s.code)].slice(0, 20)));
+export async function sessionExists(code) {
+  if (!isSharedCfg()) return localStorage.getItem(`${cleanCode(code)}:config`) !== null;
+  const { fs, db } = await fb();
+  return (await fs.getDoc(fs.doc(db, 'games', cleanCode(code)))).exists();
+}
 export const HOST_PIN = env.VITE_HOST_PIN || '1234';
 const firebaseConfig = {
   apiKey: env.VITE_FIREBASE_API_KEY,
@@ -22,6 +51,7 @@ const firebaseConfig = {
   appId: env.VITE_FIREBASE_APP_ID,
 };
 export const isShared = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+function isSharedCfg() { return isShared; }
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 

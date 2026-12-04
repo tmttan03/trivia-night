@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PenLine, Trophy, Vote, Users } from 'lucide-react';
-import { store, LIVE, addBots, botsWrite, botsVote } from '../lib/storage.js';
+import { store, LIVE, addBots, botsWrite, botsVote, sessionUrl } from '../lib/storage.js';
 import { sfx } from '../lib/sound.js';
 
-export const playUrl = (teamId) => `${location.origin}${location.pathname}#play${teamId ? `?team=${teamId}` : ''}`;
+export const playUrl = (teamId) => sessionUrl('play', teamId ? `?team=${teamId}` : '');
 export const qrSrc = (url, size = 220) => `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=8&data=${encodeURIComponent(url)}`;
 
 export function JoinCard({ compact }) {
