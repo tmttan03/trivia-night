@@ -1,0 +1,109 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { PenLine, Trophy, Vote, Users } from 'lucide-react';
+import { store, LIVE } from '../lib/storage.js';
+import { sfx } from '../lib/sound.js';
+
+export const playUrl = (teamId) => `${location.origin}${location.pathname}#play${teamId ? `?team=${teamId}` : ''}`;
+export const qrSrc = (url, size = 220) => `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=8&data=${encodeURIComponent(url)}`;
+
+export function JoinCard({ compact }) {
+  const url = playUrl();
+  return (
+    <div className={`flex items-center gap-4 rounded-2xl bg-white p-3 text-black ${compact ? '' : 'shadow-2xl shadow-neon/30'}`}>
+      <img src={qrSrc(url, compact ? 120 : 180)} alt="Join QR" className={compact ? 'w-24 h-24' : 'w-36 h-36'} />
+      <div>
+        <p className="font-display text-lg leading-tight">📱 JOIN ON YOUR PHONE</p>
+        <p className="font-mono text-sm break-all">{url.replace(/^https?:\/\//, '')}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Jackbox-style caption battle: write → vote → results (auto-awards points). */
+export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
+  const [captions, setCaptions] = useState([]);
+  const [votes, setVotes] = useState([]);
+  const [players, setPlayers] = useState([]);
+  useEffect(() => store.subscribeList(LIVE.captions, setCaptions), []);
+  useEffect(() => store.subscribeList(LIVE.votes, setVotes), []);
+  useEffect(() => store.subscribeList(LIVE.players, setPlayers), []);
+
+  const active = config.stage?.battleQid === q.id;
+  const phase = active ? config.stage?.phase || 'idle' : 'idle';
+  const mine = useMemo(() => captions.filter((c) => c.qid === q.id).sort((a, b) => a.order - b.order), [captions, q.id]);
+  const qVotes = votes.filter((v) => v.qid === q.id);
+  const tally = (id) => qVotes.filter((v) => v.captionId === id).length;
+  const ranked = [...mine].sort((a, b) => tally(b.id) - tally(a.id));
+  const team = (id) => config.teams.find((t) => t.id === id);
+
+  const setPhase = (p) => { sfx.whoosh(); saveConfig({ ...config, stage: { ...config.stage, phase: p, battleQid: q.id } }); };
+  const showResults = () => {
+    const awarded = config.stage?.awarded || {};
+    let teams = config.teams;
+    if (!awarded[q.id] && ranked.length) {
+      const pts = {};
+      mine.forEach((c) => { pts[c.teamId] = (pts[c.teamId] || 0) + tally(c.id) * 100; });
+      const top = tally(ranked[0].id);
+      if (top > 0) ranked.filter((c) => tally(c.id) === top).forEach((c) => { pts[c.teamId] = (pts[c.teamId] || 0) + 200; });
+      teams = teams.map((t) => ({ ...t, score: t.score + (pts[t.id] || 0) }));
+    }
+    saveConfig({ ...config, teams, stage: { ...config.stage, phase: 'results', battleQid: q.id, revealed: true, awarded: { ...awarded, [q.id]: true } } });
+    sfx.chime(); onCelebrate?.();
+  };
+
+  return (
+    <div className="mt-4 flex-1 flex flex-col gap-4">
+      {phase === 'idle' && (
+        <div className="grid md:grid-cols-2 gap-4 items-center">
+          <JoinCard />
+          <div className="text-center space-y-3">
+            <p className="text-white/70"><Users className="inline" size={18} /> {players.length} player{players.length === 1 ? '' : 's'} joined</p>
+            <button className="btn-gold text-xl px-8 py-4" onClick={() => setPhase('write')}><PenLine /> Open captions!</button>
+          </div>
+        </div>
+      )}
+
+      {phase === 'write' && (
+        <div className="grid md:grid-cols-[auto,1fr] gap-4 items-center">
+          <JoinCard compact />
+          <div className="text-center">
+            <p className="font-display text-3xl text-neon animate-pulse">✍️ Write your captions on your phones!</p>
+            <p className="text-6xl font-display my-3">{mine.length}<span className="text-white/40 text-2xl"> / {players.length}</span></p>
+            <div className="flex flex-wrap justify-center gap-2 mb-3">{mine.map((c) => <span key={c.id} className="rounded-full bg-white/10 px-3 py-1 text-sm animate-pop">{team(c.teamId)?.emoji} {c.playerName} ✔</span>)}</div>
+            <button className="btn-primary text-lg" disabled={mine.length < 2} onClick={() => setPhase('vote')}><Vote /> Start voting</button>
+          </div>
+        </div>
+      )}
+
+      {phase === 'vote' && (
+        <>
+          <p className="font-display text-2xl text-center text-neon">🗳️ Vote for the funniest on your phone! <span className="text-white/60 text-lg">({qVotes.length} votes)</span></p>
+          <div className="grid md:grid-cols-2 gap-3">
+            {mine.map((c, i) => (
+              <div key={c.id} className="rounded-2xl p-4 bg-gradient-to-r from-electric/60 to-purple-900 border border-white/10 text-xl animate-pop">
+                <span className="font-display text-neon mr-2">{String.fromCharCode(65 + i)}</span>{c.text}
+              </div>
+            ))}
+          </div>
+          <button className="btn-gold self-center text-lg" onClick={showResults}><Trophy /> Show results</button>
+        </>
+      )}
+
+      {phase === 'results' && (
+        <div className="space-y-2">
+          {ranked.map((c, i) => {
+            const n = tally(c.id); const t = team(c.teamId);
+            return (
+              <div key={c.id} className={`rounded-2xl p-4 flex items-center gap-4 border-2 animate-pop ${i === 0 && n > 0 ? 'border-neon bg-neon/15 animate-glow' : 'border-white/10 bg-black/30'}`} style={{ animationDelay: `${i * 0.15}s` }}>
+                <span className="text-3xl w-10">{['🥇', '🥈', '🥉'][i] || `#${i + 1}`}</span>
+                <div className="flex-1"><p className="text-xl">“{c.text}”</p><p className="text-sm text-white/60">— {c.playerName} · {t?.emoji} {t?.name}</p></div>
+                <span className="font-display text-3xl text-neon">{n}<span className="text-sm text-white/50"> vote{n === 1 ? '' : 's'}</span></span>
+              </div>
+            );
+          })}
+          <p className="text-center text-xs text-white/50">Scoring: +100 per vote to the writer’s team · +200 bonus for the top caption (awarded once).</p>
+        </div>
+      )}
+    </div>
+  );
+}

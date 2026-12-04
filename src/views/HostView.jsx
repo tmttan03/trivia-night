@@ -1,0 +1,252 @@
+import React, { useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Pencil, Plus, Trash2, Upload, Wand2, RotateCcw, Users, Library, Trophy, ListOrdered, Settings } from 'lucide-react';
+import { CategoryBadge, Modal, QuestionEditor } from '../components/ui.jsx';
+import { generateRounds, ROUNDS } from '../lib/generator.js';
+import { compressImage } from '../lib/image.js';
+import { store, uid, isShared } from '../lib/storage.js';
+import { defaultConfig } from '../data/seed.js';
+import { playUrl, qrSrc } from '../components/CaptionBattle.jsx';
+
+const TABS = [
+  ['subs', 'Submissions', Users], ['bank', 'Ice Breakers & Lore', Library], ['custom', 'Custom & Awards', Trophy],
+  ['rounds', 'Game Rounds', ListOrdered], ['settings', 'Teams & Backup', Settings],
+];
+
+export default function HostView({ subs, config, saveConfig, goStage }) {
+  const [tab, setTab] = useState('subs');
+  const [edit, setEdit] = useState(null); // { list, item }
+  const [editSub, setEditSub] = useState(null);
+  const [flash, setFlash] = useState('');
+  const fileRef = useRef();
+  const toast = (m) => { setFlash(m); setTimeout(() => setFlash(''), 2500); };
+
+  const updList = (list, fn) => saveConfig({ ...config, [list]: fn(config[list]) });
+  const saveItem = () => {
+    const { list, item } = edit;
+    updList(list, (arr) => (arr.some((q) => q.id === item.id) ? arr.map((q) => (q.id === item.id ? item : q)) : [...arr, item]));
+    setEdit(null);
+  };
+  const move = (list, i, d) => updList(list, (arr) => { const a = [...arr]; const j = i + d; if (j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; });
+  const toggle = (list, id) => updList(list, (arr) => arr.map((q) => (q.id === id ? { ...q, enabled: q.enabled === false } : q)));
+  const remove = (list, id) => confirm('Delete this question?') && updList(list, (arr) => arr.filter((q) => q.id !== id));
+
+  const generate = () => {
+    if (config.rounds.length && !confirm('Regenerate all rounds? This replaces the current round list (scores are kept).')) return;
+    const rounds = generateRounds(config, subs);
+    saveConfig({ ...config, rounds, stage: { index: 0, revealed: false } });
+    toast(`⚡ Generated ${rounds.length} questions across ${new Set(rounds.map((r) => r.round)).size} rounds!`);
+    setTab('rounds');
+  };
+
+  const exportJson = () => {
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), config, submissions: subs }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `halosoft-trivia-backup-${Date.now()}.json`; a.click();
+  };
+  const importJson = async (e) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data.config) throw new Error('Not a trivia backup file');
+      if (!confirm(`Restore backup with ${data.submissions?.length || 0} submissions? This replaces current data.`)) return;
+      await store.replaceSubmissions(data.submissions || []);
+      await saveConfig(data.config);
+      toast('✅ Backup restored');
+    } catch (ex) { alert(ex.message); }
+    e.target.value = '';
+  };
+
+  const QRow = ({ list, q, i, n }) => (
+    <div className={`card p-3 flex items-start gap-3 ${q.enabled === false ? 'opacity-40' : ''}`}>
+      <div className="flex flex-col gap-1">
+        <button className="btn-ghost p-1" onClick={() => move(list, i, -1)} disabled={i === 0}><ArrowUp size={14} /></button>
+        <button className="btn-ghost p-1" onClick={() => move(list, i, 1)} disabled={i === n - 1}><ArrowDown size={14} /></button>
+      </div>
+      {(q.photo || q.image) && <img src={q.photo || q.image} className="w-14 h-14 rounded-full object-cover" alt="" />}
+      <div className="flex-1 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 mb-1">
+          {list === 'rounds' && <span className="text-xs font-bold text-neon">R{q.round}</span>}
+          <CategoryBadge category={q.category} /><span className="text-xs text-white/50">{q.points} pts</span>
+        </div>
+        <p className="text-sm whitespace-pre-line line-clamp-3">{q.prompt}</p>
+        <p className="text-xs text-teal-300 mt-1">✔ {q.answer}</p>
+      </div>
+      <div className="flex gap-1">
+        <button className="btn-ghost p-2" title="Toggle on/off" onClick={() => toggle(list, q.id)}>{q.enabled === false ? <EyeOff size={14} /> : <Eye size={14} />}</button>
+        <button className="btn-ghost p-2" onClick={() => setEdit({ list, item: { ...q } })}><Pencil size={14} /></button>
+        <button className="btn-ghost p-2" onClick={() => remove(list, q.id)}><Trash2 size={14} /></button>
+      </div>
+    </div>
+  );
+  const QList = ({ list }) => <div className="space-y-2">{config[list].map((q, i) => <QRow key={q.id} list={list} q={q} i={i} n={config[list].length} />)}</div>;
+
+  return (
+    <div className="max-w-6xl mx-auto p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <h2 className="font-display text-3xl neon-title">Host Question Forge</h2>
+          <p className="text-xs text-white/50">Storage: {isShared ? '🟢 Shared (Firebase)' : '🟡 Demo mode (this browser only)'} · {subs.length} submissions · {config.rounds.length} questions ready</p>
+        </div>
+        <div className="flex gap-2">
+          <button className="btn-gold" onClick={generate}><Wand2 size={18} /> Auto-Generate Rounds</button>
+          <button className="btn-primary" onClick={goStage} disabled={!config.rounds.length}>Go Live ▶</button>
+        </div>
+      </div>
+      {flash && <div className="mb-4 card p-3 border-neon text-neon animate-pop">{flash}</div>}
+
+      <div className="flex gap-2 overflow-x-auto mb-5 pb-1">
+        {TABS.map(([k, l, I]) => (
+          <button key={k} onClick={() => setTab(k)} className={`btn whitespace-nowrap ${tab === k ? 'bg-electric text-white' : 'bg-white/5 text-white/70 hover:bg-white/10'}`}><I size={16} />{l}</button>
+        ))}
+      </div>
+
+      {tab === 'subs' && (
+        subs.length === 0 ? <p className="text-white/50 card p-6 text-center">No submissions yet. Share the Submit link, or use “Load Demo Teammates” on the Submit page.</p> : (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {subs.map((s) => (
+              <div key={s.id} className="card p-4">
+                <div className="flex items-center gap-3 mb-2">
+                  {s.photo ? <img src={s.photo} className="w-14 h-14 rounded-full object-cover border-2 border-neon" alt="" /> : <div className="w-14 h-14 rounded-full bg-white/10 grid place-items-center">👶</div>}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold truncate">{s.nickname} {s.demo && <span className="text-[10px] text-teal-300">DEMO</span>}</p>
+                    <p className="text-xs text-white/50 truncate">{s.fullName} · {s.team}{s.heightCm ? ` · ${s.heightCm} cm` : ''}{s.birthdate ? ` · 🎂${s.shareAge ? '' : ' (no age)'}` : ''}</p>
+                  </div>
+                  <button className="btn-ghost p-2" onClick={() => setEditSub({ ...s })}><Pencil size={14} /></button>
+                  <button className="btn-ghost p-2" onClick={() => confirm(`Delete ${s.nickname}?`) && store.deleteSubmission(s.id)}><Trash2 size={14} /></button>
+                </div>
+                <ul className="text-xs text-white/70 space-y-1">
+                  <li>😂 {s.weird || '—'}</li><li>💛 {s.memory || '—'}</li><li>🤯 {s.fact || '—'}</li><li className="text-rose-300">🤥 {s.lie || '—'}</li><li>☕ {s.coffee || '—'}</li>{s.emojis && <li>🔮 {s.emojis}</li>}{s.memes?.length > 0 && <li className="flex gap-1 pt-1">{s.memes.map((m, i) => <img key={i} src={m} className="w-10 h-10 rounded object-cover" alt="" />)}</li>}{s.ownQ && <li className="text-electric">🧠 {s.ownQ} → {s.ownA}</li>}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ))}
+
+      {tab === 'bank' && (
+        <div className="grid lg:grid-cols-2 gap-6">
+          <section>
+            <div className="flex justify-between items-center mb-2"><h3 className="font-display text-lg text-teal-300">Round 1 · Warm-Up Bank</h3>
+              <button className="btn-ghost text-sm" onClick={() => setEdit({ list: 'icebreakers', item: { id: uid(), category: 'coffee', type: 'mc', prompt: '', options: [], answer: '', note: '', points: 100, enabled: true } })}><Plus size={14} />Add</button></div>
+            <QList list="icebreakers" />
+          </section>
+          <section>
+            <div className="flex justify-between items-center mb-2"><h3 className="font-display text-lg text-neon">🏆 Halosoft Legends & Inside Jokes</h3>
+              <button className="btn-ghost text-sm" onClick={() => setEdit({ list: 'lore', item: { id: uid(), category: 'lore', type: 'mc', prompt: '', options: [], answer: '', note: '', points: 200, enabled: true } })}><Plus size={14} />Add</button></div>
+            <QList list="lore" />
+          </section>
+        </div>
+      )}
+
+      {tab === 'custom' && (
+        <section>
+          <div className="flex flex-wrap gap-2 mb-3">
+            <button className="btn-primary" onClick={() => setEdit({ list: 'custom', item: { id: uid(), category: 'custom', type: 'mc', round: 3, prompt: '', options: [], answer: '', note: '', points: 100, enabled: true } })}><Plus size={16} />Custom Question</button>
+            <button className="btn-gold" onClick={() => setEdit({ list: 'custom', item: { id: uid(), category: 'award', type: 'mc', round: 5, prompt: '🎖️ Halosoft Superlative: “Most Likely to…”', options: [], answer: '', note: '', points: 100, enabled: true } })}><Trophy size={16} />Superlative Award</button>
+          </div>
+          <p className="text-xs text-white/50 mb-3">Awards with blank choices auto-fill with 3 random teammate names + the winner.</p>
+          <QList list="custom" />
+        </section>
+      )}
+
+      {tab === 'rounds' && (
+        config.rounds.length === 0 ? <p className="card p-6 text-center text-white/50">Click <b className="text-neon">Auto-Generate Rounds</b> to build the game from submissions + the question bank.</p> : (
+          <div className="space-y-6">
+            {Object.entries(ROUNDS).map(([r, name]) => {
+              const items = config.rounds.map((q, i) => ({ q, i })).filter(({ q }) => q.round === Number(r));
+              if (!items.length) return null;
+              return (
+                <section key={r}>
+                  <h3 className="font-display text-lg text-neon mb-2">Round {r}: {name} <span className="text-white/40 text-sm">({items.filter(({ q }) => q.enabled !== false).length})</span></h3>
+                  <div className="space-y-2">{items.map(({ q, i }) => <QRow key={q.id} list="rounds" q={q} i={i} n={config.rounds.length} />)}</div>
+                </section>
+              );
+            })}
+          </div>
+        ))}
+
+      {tab === 'settings' && (
+        <div className="grid md:grid-cols-2 gap-6">
+          <section className="card p-5 space-y-3">
+            <h3 className="font-display text-lg text-teal-300">Teams</h3>
+            {config.teams.map((t, i) => (
+              <div key={t.id} className="flex gap-2">
+                <input className="input w-16 text-center" value={t.emoji} onChange={(e) => saveConfig({ ...config, teams: config.teams.map((x, j) => (j === i ? { ...x, emoji: e.target.value } : x)) })} />
+                <input className="input" value={t.name} onChange={(e) => saveConfig({ ...config, teams: config.teams.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                <input type="number" className="input w-24" value={t.score} onChange={(e) => saveConfig({ ...config, teams: config.teams.map((x, j) => (j === i ? { ...x, score: Number(e.target.value) } : x)) })} />
+                <button className="btn-ghost p-2" onClick={() => saveConfig({ ...config, teams: config.teams.filter((_, j) => j !== i) })}><Trash2 size={14} /></button>
+              </div>
+            ))}
+            <div className="flex gap-2">
+              <button className="btn-ghost" onClick={() => saveConfig({ ...config, teams: [...config.teams, { id: uid(), name: 'New Team', emoji: '🔥', score: 0 }] })}><Plus size={14} />Add team</button>
+              <button className="btn-ghost" onClick={() => confirm('Reset all scores to 0?') && saveConfig({ ...config, teams: config.teams.map((t) => ({ ...t, score: 0 })) })}><RotateCcw size={14} />Reset scores</button>
+            </div>
+            <div>
+              <label className="label mt-3">Default timer</label>
+              <div className="flex gap-2">{[15, 30, 45].map((s) => <button key={s} className={`btn ${config.settings.timer === s ? 'bg-neon text-black' : 'bg-white/5'}`} onClick={() => saveConfig({ ...config, settings: { ...config.settings, timer: s } })}>{s}s</button>)}</div>
+            </div>
+          </section>
+          <section className="card p-5 space-y-3 md:col-span-2">
+            <h3 className="font-display text-lg text-teal-300">🔗 Share Links</h3>
+            {!isShared && <p className="text-xs text-neon">⚠️ Demo mode: links only work on this device. Connect Firebase (see README) so phones can submit and vote.</p>}
+            {[['📝 Submit secrets (before the event)', `${location.origin}${location.pathname}#submit`], ['🎮 Play / vote (during the event)', playUrl()]].map(([l, u]) => (
+              <div key={u} className="flex items-center gap-3 flex-wrap">
+                <img src={qrSrc(u, 120)} alt="" className="w-20 h-20 rounded bg-white p-1" />
+                <div className="flex-1 min-w-0"><p className="font-bold text-sm">{l}</p><p className="font-mono text-xs text-white/60 break-all">{u}</p></div>
+                <button className="btn-ghost text-sm" onClick={() => { navigator.clipboard.writeText(u); toast('Link copied!'); }}>Copy</button>
+              </div>
+            ))}
+            <p className="label mt-2">Per-team play links (team pre-selected)</p>
+            <div className="grid sm:grid-cols-2 gap-2">
+              {config.teams.map((t) => (
+                <button key={t.id} className="btn-ghost justify-between text-sm" onClick={() => { navigator.clipboard.writeText(playUrl(t.id)); toast(`${t.name} link copied!`); }}>
+                  <span>{t.emoji} {t.name}</span><span className="text-xs text-white/50">Copy link</span>
+                </button>
+              ))}
+            </div>
+            <button className="btn-ghost text-sm" onClick={() => {
+              const txt = [`🎤 Halosoft PH Trivia Night — join on your phone!`, '', ...config.teams.map((t) => `${t.emoji} ${t.name}: ${playUrl(t.id)}`)].join('\n');
+              navigator.clipboard.writeText(txt); toast('Slack message with all team links copied!');
+            }}>📋 Copy all team links as a Slack message</button>
+          </section>
+          <section className="card p-5 space-y-3">
+            <h3 className="font-display text-lg text-teal-300">Export / Backup</h3>
+            <p className="text-sm text-white/60">Download everything (submissions with photos, questions, teams, scores) as a .json file — or restore one.</p>
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-teal" onClick={exportJson}><Download size={16} />Download backup</button>
+              <button className="btn-ghost" onClick={() => fileRef.current.click()}><Upload size={16} />Restore .json</button>
+              <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={importJson} />
+            </div>
+            <hr className="border-white/10" />
+            <button className="btn-danger" onClick={async () => {
+              if (!confirm('Factory reset the question bank, teams and rounds? (Submissions are kept.)')) return;
+              await saveConfig(defaultConfig()); toast('Reset to defaults');
+            }}><RotateCcw size={16} />Reset question bank</button>
+            <button className="btn-danger" onClick={() => confirm('Delete ALL submissions? Download a backup first!') && store.replaceSubmissions([])}><Trash2 size={16} />Delete all submissions</button>
+          </section>
+        </div>
+      )}
+
+      <Modal open={!!edit} onClose={() => setEdit(null)} title="Edit question">
+        {edit && <>
+          <QuestionEditor value={edit.item} onChange={(item) => setEdit({ ...edit, item })} showRound={edit.list === 'custom' || edit.list === 'rounds'} />
+          <button className="btn-gold w-full mt-4" onClick={saveItem}>Save</button>
+        </>}
+      </Modal>
+
+      <Modal open={!!editSub} onClose={() => setEditSub(null)} title="Edit submission">
+        {editSub && <div className="space-y-3">
+          <div className="flex items-center gap-4">
+            {editSub.photo ? <img src={editSub.photo} className="w-24 h-24 rounded-full object-cover" alt="" /> : <div className="w-24 h-24 rounded-full bg-white/10" />}
+            <label className="btn-ghost cursor-pointer">Replace photo<input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const { dataUrl } = await compressImage(f); setEditSub({ ...editSub, photo: dataUrl }); } }} /></label>
+            {editSub.photo && <button className="btn-ghost" onClick={() => setEditSub({ ...editSub, photo: '' })}>Remove</button>}
+          </div>
+          {[['fullName', 'Full name'], ['nickname', 'Nickname'], ['team', 'Team / Dept'], ['heightCm', 'Height (cm)'], ['birthdate', 'Birthdate (YYYY-MM-DD)'], ['weird', 'Weirdest experience'], ['memory', 'Good times memory'], ['fact', 'True fact'], ['lie', 'Lie'], ['coffee', 'Coffee order'], ['firstDay', 'First-day story'], ['guilty', 'Guilty pleasure'], ['dreamTrip', 'Dream trip'], ['emojis', '3 emojis'], ['ownQ', 'Own question'], ['ownA', 'Own answer'], ['ownW1', 'Wrong 1'], ['ownW2', 'Wrong 2'], ['ownW3', 'Wrong 3']].map(([k, l]) => (
+            <div key={k}><label className="label">{l}</label><input className="input" value={editSub[k] || ''} onChange={(e) => setEditSub({ ...editSub, [k]: e.target.value })} /></div>
+          ))}
+          {editSub.memes?.length > 0 && <div><p className="label">Memes (click to remove)</p><div className="flex gap-2">{editSub.memes.map((m, i) => <img key={i} src={m} alt="" className="w-16 h-16 rounded object-cover cursor-pointer hover:opacity-50" onClick={() => setEditSub({ ...editSub, memes: editSub.memes.filter((_, j) => j !== i) })} />)}</div></div>}
+          <label className="flex gap-2 text-sm"><input type="checkbox" checked={!!editSub.shareAge} onChange={(e) => setEditSub({ ...editSub, shareAge: e.target.checked })} /> OK to use age in questions</label>
+          <button className="btn-gold w-full" onClick={async () => { await store.saveSubmission(editSub); setEditSub(null); }}>Save</button>
+        </div>}
+      </Modal>
+    </div>
+  );
+}

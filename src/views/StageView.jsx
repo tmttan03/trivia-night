@@ -1,0 +1,211 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Eye, Maximize, Pause, Play, RotateCcw, Sparkles, Timer, Volume2, VolumeX, ZoomIn, Crown } from 'lucide-react';
+import { CategoryBadge, Confetti } from '../components/ui.jsx';
+import CaptionBattle from '../components/CaptionBattle.jsx';
+import { ROUNDS } from '../lib/generator.js';
+import { sfx, setMuted } from '../lib/sound.js';
+
+const LETTERS = 'ABCDEFGH';
+const OPT_COLORS = ['from-electric/80 to-purple-900', 'from-teal-500/80 to-teal-900', 'from-neon/80 to-amber-700', 'from-pink-500/80 to-rose-900'];
+
+export default function StageView({ config, saveConfig }) {
+  const questions = useMemo(() => config.rounds.filter((q) => q.enabled !== false), [config.rounds]);
+  const stage = config.stage || { index: 0, revealed: false };
+  const index = Math.min(stage.index || 0, Math.max(0, questions.length - 1));
+  const q = questions[index];
+  const revealed = !!stage.revealed;
+  const isRoundStart = q && (index === 0 || questions[index - 1].round !== q.round);
+
+  const [intro, setIntro] = useState(isRoundStart);
+  const [level, setLevel] = useState(0); // 0 = most hidden … 3 = clear
+  const LEVELS = [{ b: 22, z: 2.8 }, { b: 12, z: 2 }, { b: 5, z: 1.4 }, { b: 0, z: 1 }];
+  const obscure = (on = true) => { const L = LEVELS[revealed || !on ? 3 : level]; return { filter: L.b ? `blur(${L.b}px) saturate(1.3)` : 'none', transform: `scale(${L.z})` }; };
+  const [duration, setDuration] = useState(config.settings.timer || 30);
+  const [left, setLeft] = useState(duration);
+  const [running, setRunning] = useState(false);
+  const [muted, setMute] = useState(false);
+  const [confetti, setConfetti] = useState(0);
+  const [bumped, setBumped] = useState(null);
+  const [custom, setCustom] = useState(50);
+  const rootRef = useRef();
+
+  const setStage = (patch) => saveConfig({ ...config, stage: { ...stage, index, revealed, ...patch } });
+
+  // reset per-question local state
+  useEffect(() => { setLevel(q?.hideImage === false ? 3 : 0); setRunning(false); setLeft(duration); setIntro(isRoundStart); }, [q?.id]);
+  useEffect(() => { setMuted(muted); }, [muted]);
+
+  useEffect(() => {
+    if (!running) return;
+    if (left <= 0) { setRunning(false); sfx.buzzer(); return; }
+    const t = setTimeout(() => { setLeft((l) => l - 1); sfx.tick(left <= 6); }, 1000);
+    return () => clearTimeout(t);
+  }, [running, left]);
+
+  const reveal = () => { setRunning(false); setLevel(3); setStage({ revealed: true }); sfx.chime(); setConfetti(Date.now()); };
+  const go = (d) => { const i = Math.max(0, Math.min(questions.length - 1, index + d)); sfx.whoosh(); setStage({ index: i, revealed: false, phase: 'idle' }); };
+  const award = (teamId, pts) => {
+    sfx.point(); setBumped(teamId + Date.now());
+    saveConfig({ ...config, teams: config.teams.map((t) => (t.id === teamId ? { ...t, score: t.score + pts } : t)) });
+  };
+  const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : rootRef.current?.requestFullscreen());
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (e.key === 'ArrowRight') go(1);
+      if (e.key === 'ArrowLeft') go(-1);
+      if (e.key === ' ') { e.preventDefault(); intro ? setIntro(false) : setRunning((r) => !r); }
+      if (e.key.toLowerCase() === 'r') reveal();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const ranked = [...config.teams].sort((a, b) => b.score - a.score);
+  const rankOf = (id) => ranked.findIndex((t) => t.id === id);
+  const medals = ['🥇', '🥈', '🥉'];
+
+  if (!q) return <div className="p-10 text-center text-white/60">No questions yet — open the Host Forge and click <b className="text-neon">Auto-Generate Rounds</b>.</div>;
+  const pct = (left / duration) * 100;
+  const isFinal = index === questions.length - 1 && revealed;
+
+  return (
+    <div ref={rootRef} className="bg-stage min-h-[calc(100vh-64px)] flex flex-col lg:flex-row gap-4 p-4">
+      <Confetti fire={confetti} />
+
+      {/* MAIN STAGE */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3">
+            <span className="font-display text-neon text-lg">ROUND {q.round}</span>
+            <span className="text-white/70 hidden sm:inline">{ROUNDS[q.round]}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <CategoryBadge category={q.category} big />
+            <span className="text-white/60 font-bold">{index + 1} / {questions.length}</span>
+          </div>
+        </div>
+        <div className="h-2 bg-white/10 rounded-full mb-4 overflow-hidden"><div className="h-full bg-gradient-to-r from-electric via-neon to-teal-300 transition-all" style={{ width: `${((index + 1) / questions.length) * 100}%` }} /></div>
+
+        {intro ? (
+          <div className="flex-1 card grid place-items-center text-center p-10 animate-pop cursor-pointer" onClick={() => { setIntro(false); sfx.whoosh(); }}>
+            <div>
+              <p className="font-display text-2xl text-teal-300 mb-3">ROUND {q.round}</p>
+              <h1 className="font-display text-5xl md:text-7xl neon-title leading-tight">{ROUNDS[q.round]}</h1>
+              <p className="mt-8 text-white/50 animate-pulse">Click or press Space to begin</p>
+            </div>
+          </div>
+        ) : (
+          <div key={q.id} className="flex-1 card p-6 md:p-10 flex flex-col animate-pop">
+            <div className="flex items-start gap-6">
+              <h1 className="flex-1 font-display text-2xl md:text-4xl leading-snug whitespace-pre-line">{q.prompt}</h1>
+              <div className="relative w-24 h-24 shrink-0">
+                <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                  <circle cx="50" cy="50" r="44" stroke="#ffffff22" strokeWidth="10" fill="none" />
+                  <circle cx="50" cy="50" r="44" stroke={left <= 5 ? '#f43f5e' : '#facc15'} strokeWidth="10" fill="none" strokeLinecap="round" strokeDasharray={276.5} strokeDashoffset={276.5 * (1 - pct / 100)} className="transition-all duration-1000 ease-linear" />
+                </svg>
+                <span className={`absolute inset-0 grid place-items-center font-display text-3xl ${left <= 5 ? 'text-rose-400 animate-pulse' : ''}`}>{left}</span>
+              </div>
+            </div>
+
+            {q.photo && (
+              <div className="my-6 flex justify-center">
+                <div className="w-64 h-64 md:w-80 md:h-80 rounded-full overflow-hidden border-8 border-neon shadow-2xl shadow-neon/30">
+                  <img src={q.photo} alt="mystery" className="w-full h-full object-cover transition-all duration-[1500ms] ease-out"
+                    style={obscure()} />
+                </div>
+              </div>
+            )}
+
+            {(q.image || (revealed && q.revealImage)) && (
+              <div className="my-5 flex justify-center gap-4 flex-wrap">
+                {q.image && (
+                  <div className="overflow-hidden rounded-2xl border-4 border-electric shadow-2xl shadow-electric/30 animate-pop">
+                    <img src={q.image} alt="meme" className="max-h-72 md:max-h-96 block transition-all duration-[1500ms] ease-out" style={obscure()} />
+                  </div>
+                )}
+                {revealed && q.revealImage && <img src={q.revealImage} alt="reveal" className="max-h-72 md:max-h-96 rounded-2xl border-4 border-neon shadow-2xl shadow-neon/40 animate-pop" />}
+              </div>
+            )}
+
+            {q.mode === 'caption' ? (
+              <CaptionBattle q={q} config={config} saveConfig={saveConfig} onCelebrate={() => setConfetti(Date.now())} />
+            ) : q.options?.length > 0 ? (
+              <div className={`grid gap-3 mt-auto pt-6 ${q.options.length === 3 ? 'md:grid-cols-1' : 'md:grid-cols-2'}`}>
+                {q.options.map((o, i) => {
+                  const correct = o === q.answer;
+                  return (
+                    <div key={i} className={`rounded-2xl p-4 md:p-5 flex items-center gap-4 bg-gradient-to-r ${OPT_COLORS[i % 4]} border-2 transition-all duration-500
+                      ${revealed ? (correct ? 'border-neon scale-[1.03] shadow-2xl shadow-neon/40 ring-4 ring-neon/50' : 'opacity-30 border-transparent') : 'border-white/10'}`}>
+                      <span className="font-display text-2xl w-10 h-10 grid place-items-center rounded-lg bg-black/30">{LETTERS[i]}</span>
+                      <span className="text-lg md:text-2xl font-semibold">{o}</span>
+                      {revealed && correct && <Sparkles className="ml-auto text-neon" />}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : revealed && (
+              <div className="mt-auto pt-6 text-center"><p className="font-display text-4xl md:text-6xl text-neon animate-pop">{q.answer}</p></div>
+            )}
+
+            {revealed && (q.note || q.category === 'award') && (
+              <div className="mt-5 rounded-2xl bg-teal-500/15 border border-teal-300/40 p-4 animate-pop">
+                {q.category === 'award' && <p className="font-display text-2xl text-neon mb-1">🎖️ Award goes to: {q.answer}!</p>}
+                {q.note && <p className="text-lg whitespace-pre-line"><span className="font-bold text-teal-300">{q.category === 'lore' || q.category === 'baby' ? '✨ Reveal: ' : '💡 Did you know? '}</span>{q.note}</p>}
+              </div>
+            )}
+            {isFinal && <p className="mt-6 text-center font-display text-3xl neon-title animate-pulse">🏁 That’s a wrap! Champions: {ranked[0]?.name}</p>}
+          </div>
+        )}
+
+        {/* HOST CONTROLS */}
+        <div className="mt-4 card p-3 flex flex-wrap items-center gap-2">
+          <button className="btn-ghost" onClick={() => go(-1)} disabled={index === 0}><ChevronLeft size={18} /></button>
+          <button className={running ? 'btn-ghost' : 'btn-teal'} onClick={() => { sfx.unlock(); setIntro(false); setRunning(!running); }}>{running ? <Pause size={16} /> : <Play size={16} />}{running ? 'Pause' : 'Start timer'}</button>
+          <button className="btn-ghost" onClick={() => { setRunning(false); setLeft(duration); }}><RotateCcw size={16} /></button>
+          <div className="flex gap-1">{[15, 30, 45].map((s) => <button key={s} className={`btn px-2 py-1 text-sm ${duration === s ? 'bg-neon text-black' : 'bg-white/5'}`} onClick={() => { setDuration(s); setLeft(s); setRunning(false); }}><Timer size={12} />{s}s</button>)}</div>
+          {(q.photo || q.image) && !revealed && (
+            <>
+              <button className="btn-ghost" onClick={() => { setLevel((l) => Math.min(3, l + 1)); sfx.whoosh(); }} disabled={level === 3}><ZoomIn size={16} />Clearer ({level}/3)</button>
+              <button className="btn-ghost p-2" title="Hide again" onClick={() => setLevel(0)}><RotateCcw size={14} /></button>
+            </>
+          )}
+          <button className="btn-gold" onClick={reveal} disabled={revealed}><Eye size={16} />Reveal!</button>
+          <button className="btn-primary" onClick={() => go(1)} disabled={index === questions.length - 1}>Next <ChevronRight size={18} /></button>
+          <div className="ml-auto flex gap-1">
+            <button className="btn-ghost p-2" onClick={() => setMute(!muted)}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>
+            <button className="btn-ghost p-2" onClick={fullscreen}><Maximize size={16} /></button>
+          </div>
+          <p className="w-full text-[11px] text-white/30">Keys: ← → navigate · Space start/pause timer · R reveal</p>
+        </div>
+      </div>
+
+      {/* SCOREBOARD */}
+      <aside className="lg:w-80 card p-4 flex flex-col gap-3">
+        <h2 className="font-display text-xl text-center neon-title flex items-center justify-center gap-2"><Crown size={20} className="text-neon" />Scoreboard</h2>
+        {config.teams.map((t) => {
+          const r = rankOf(t.id);
+          return (
+            <div key={t.id} style={{ order: r }} className={`rounded-2xl p-3 border transition-all ${r === 0 && t.score > 0 ? 'border-neon bg-neon/10 animate-glow' : 'border-white/10 bg-black/30'}`}>
+              <div className="flex items-center gap-2">
+                <span className="text-xl w-7">{medals[r] || `#${r + 1}`}</span>
+                <span className="text-2xl">{t.emoji}</span>
+                <span className="font-bold flex-1 truncate">{t.name}</span>
+                <span key={bumped?.startsWith(t.id) ? bumped : 'n'} className="font-display text-2xl text-neon animate-bump">{t.score}</span>
+              </div>
+              <div className="flex gap-1 mt-2">
+                <button className="btn-ghost flex-1 py-1 text-xs" onClick={() => award(t.id, 100)}>+100</button>
+                <button className="btn-ghost flex-1 py-1 text-xs" onClick={() => award(t.id, 200)}>+200</button>
+                <button className="btn-ghost flex-1 py-1 text-xs" onClick={() => award(t.id, q.points || 100)}>+Q</button>
+                <button className="btn-ghost flex-1 py-1 text-xs" onClick={() => award(t.id, custom)}>+{custom}</button>
+                <button className="btn-ghost py-1 px-2 text-xs" onClick={() => award(t.id, -100)}>−</button>
+              </div>
+            </div>
+          );
+        })}
+        <div className="flex items-center gap-2 text-xs text-white/50 mt-auto">Custom bonus <input type="number" className="input py-1" value={custom} onChange={(e) => setCustom(Number(e.target.value))} /></div>
+      </aside>
+    </div>
+  );
+}
