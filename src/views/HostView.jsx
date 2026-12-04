@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Pencil, Plus, Trash2, Upload, Wand2, RotateCcw, Users, Library, Trophy, ListOrdered, Settings } from 'lucide-react';
 import { CategoryBadge, Modal, QuestionEditor } from '../components/ui.jsx';
-import { generateRounds, ROUNDS } from '../lib/generator.js';
+import { generateRounds, generateQuickShow, estimateSeconds, ROUNDS } from '../lib/generator.js';
 import { compressImage } from '../lib/image.js';
-import { store, uid, isShared } from '../lib/storage.js';
+import { store, uid, isShared, addBots, removeBots } from '../lib/storage.js';
+import { DEMO_TEAMMATES } from '../data/seed.js';
 import { defaultConfig } from '../data/seed.js';
 import { playUrl, qrSrc } from '../components/CaptionBattle.jsx';
 
@@ -35,6 +36,14 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
     const rounds = generateRounds(config, subs);
     saveConfig({ ...config, rounds, stage: { index: 0, revealed: false } });
     toast(`⚡ Generated ${rounds.length} questions across ${new Set(rounds.map((r) => r.round)).size} rounds!`);
+    setTab('rounds');
+  };
+
+  const quickShow = (min) => {
+    if (config.rounds.length && !confirm(`Replace the current lineup with a random ${min}-minute Quick Show?`)) return;
+    const rounds = generateQuickShow(config, subs, min);
+    saveConfig({ ...config, rounds, settings: { ...config.settings, timer: 15 }, stage: { index: 0, revealed: false, phase: 'idle' } });
+    toast(`🎲 Quick Show ready: ${rounds.length} items, ~${Math.round(rounds.reduce((t, q) => t + estimateSeconds(q), 0) / 60)} min. Timer set to 15s.`);
     setTab('rounds');
   };
 
@@ -84,10 +93,17 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h2 className="font-display text-3xl neon-title">Host Question Forge</h2>
-          <p className="text-xs text-white/50">Storage: {isShared ? '🟢 Shared (Firebase)' : '🟡 Demo mode (this browser only)'} · {subs.length} submissions · {config.rounds.length} questions ready</p>
+          <p className="text-xs text-white/50">Storage: {isShared ? '🟢 Shared (Firebase)' : '🟡 Demo mode (this browser only)'} · {subs.length} submissions · {config.rounds.length} questions ready{config.rounds.length ? ` · ~${Math.round(config.rounds.filter((q) => q.enabled !== false).reduce((t, q) => t + estimateSeconds(q), 0) / 60)} min` : ''}</p>
         </div>
-        <div className="flex gap-2">
-          <button className="btn-gold" onClick={generate}><Wand2 size={18} /> Auto-Generate Rounds</button>
+        <div className="flex gap-2 flex-wrap">
+          <button className="btn-ghost" title="Load 10 demo teammates + 8 bot phone players" onClick={async () => {
+            if (!subs.some((s) => s.demo)) for (const t of DEMO_TEAMMATES) await store.saveSubmission({ ...t, id: uid(), createdAt: Date.now(), demo: true });
+            await addBots(config.teams);
+            toast('🧪 Test feed loaded: 10 demo teammates + 8 bot players. Now pick a Quick Show!');
+          }}>🧪 Load Test Feed</button>
+          <button className="btn-teal" onClick={() => quickShow(5)} title="Random lineup, ~5 minutes">🎲 Quick Show · 5 min</button>
+          <button className="btn-teal" onClick={() => quickShow(10)} title="Random lineup, ~10 minutes">🎲 Quick Show · 10 min</button>
+          <button className="btn-ghost" onClick={generate}><Wand2 size={18} /> Full Game (all rounds)</button>
           <button className="btn-primary" onClick={goStage} disabled={!config.rounds.length}>Go Live ▶</button>
         </div>
       </div>
@@ -221,6 +237,8 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
               await saveConfig(defaultConfig()); toast('Reset to defaults');
             }}><RotateCcw size={16} />Reset question bank</button>
             <button className="btn-danger" onClick={() => confirm('Delete ALL submissions? Download a backup first!') && store.replaceSubmissions([])}><Trash2 size={16} />Delete all submissions</button>
+            <button className="btn-danger" onClick={async () => { await removeBots(); toast('🤖 Test bots removed'); }}><Trash2 size={16} />Remove test bots (do this before the real game!)</button>
+            <button className="btn-danger" onClick={() => confirm('Remove all demo teammates (keeps real ones)?') && store.replaceSubmissions(subs.filter((s) => !s.demo))}><Trash2 size={16} />Remove demo teammates only</button>
           </section>
         </div>
       )}

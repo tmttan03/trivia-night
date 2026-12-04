@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Eye, Maximize, Pause, Play, RotateCcw, Spark
 import { CategoryBadge, Confetti } from '../components/ui.jsx';
 import CaptionBattle from '../components/CaptionBattle.jsx';
 import ImpostorGame from '../components/ImpostorGame.jsx';
-import { ROUNDS } from '../lib/generator.js';
+import { ROUNDS, instructionFor } from '../lib/generator.js';
 import { sfx, setMuted } from '../lib/sound.js';
 
 const LETTERS = 'ABCDEFGH';
@@ -15,7 +15,10 @@ export default function StageView({ config, saveConfig }) {
   const index = Math.min(stage.index || 0, Math.max(0, questions.length - 1));
   const q = questions[index];
   const revealed = !!stage.revealed;
-  const isRoundStart = q && (index === 0 || questions[index - 1].round !== q.round);
+  const prev = questions[index - 1];
+  const isRoundStart = q && (index === 0 || (q.seg ? prev.seg !== q.seg : prev.round !== q.round || (prev.mode || 'mc') !== (q.mode || 'mc')));
+  const how = q ? instructionFor(q) : null;
+  const [introLeft, setIntroLeft] = useState(12);
 
   const [intro, setIntro] = useState(isRoundStart);
   const [level, setLevel] = useState(0); // 0 = most hidden … 3 = clear
@@ -33,7 +36,13 @@ export default function StageView({ config, saveConfig }) {
   const setStage = (patch) => saveConfig({ ...config, stage: { ...stage, index, revealed, ...patch } });
 
   // reset per-question local state
-  useEffect(() => { setLevel(q?.hideImage === false ? 3 : 0); setRunning(false); setLeft(duration); setIntro(isRoundStart); }, [q?.id]);
+  useEffect(() => { setLevel(q?.hideImage === false ? 3 : 0); setRunning(false); setLeft(duration); setIntro(isRoundStart); setIntroLeft(12); }, [q?.id]);
+  useEffect(() => {
+    if (!intro) return;
+    if (introLeft <= 0) { setIntro(false); sfx.whoosh(); return; }
+    const t = setTimeout(() => setIntroLeft((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [intro, introLeft]);
   useEffect(() => { setMuted(muted); }, [muted]);
 
   useEffect(() => {
@@ -91,10 +100,19 @@ export default function StageView({ config, saveConfig }) {
 
         {intro ? (
           <div className="flex-1 card grid place-items-center text-center p-10 animate-pop cursor-pointer" onClick={() => { setIntro(false); sfx.whoosh(); }}>
-            <div>
-              <p className="font-display text-2xl text-teal-300 mb-3">ROUND {q.round}</p>
-              <h1 className="font-display text-5xl md:text-7xl neon-title leading-tight">{ROUNDS[q.round]}</h1>
-              <p className="mt-8 text-white/50 animate-pulse">Click or press Space to begin</p>
+            <div className="max-w-3xl">
+              <div className="text-7xl mb-2 animate-bump">{how.emoji}</div>
+              <p className="font-display text-xl text-teal-300 mb-2">{q.seg ? 'NEXT UP' : `ROUND ${q.round}`}</p>
+              <h1 className="font-display text-5xl md:text-7xl neon-title leading-tight">{q.seg ? how.title : ROUNDS[q.round]}</h1>
+              <div className="mt-8 grid gap-3 text-left">
+                {how.steps.map((st, i) => (
+                  <div key={i} className="flex items-center gap-4 rounded-2xl bg-black/30 border border-white/10 px-5 py-3 text-xl md:text-2xl animate-pop" style={{ animationDelay: `${0.2 + i * 0.25}s` }}>
+                    <span className="font-display text-neon">{i + 1}</span>{st}
+                  </div>
+                ))}
+              </div>
+              <p className="mt-5 text-neon font-bold">🏆 {how.scoring}</p>
+              <p className="mt-6 text-white/50">Starting in <span className="font-display text-2xl text-white">{introLeft}</span>… (click or press Space to skip)</p>
             </div>
           </div>
         ) : (
@@ -207,7 +225,7 @@ export default function StageView({ config, saveConfig }) {
             </div>
           );
         })}
-        <div className="flex items-center gap-2 text-xs text-white/50 mt-auto">Custom bonus <input type="number" className="input py-1" value={custom} onChange={(e) => setCustom(Number(e.target.value))} /></div>
+        <div style={{ order: 99 }} className="flex items-center gap-2 text-xs text-white/50 mt-auto">Custom bonus <input type="number" className="input py-1" value={custom} onChange={(e) => setCustom(Number(e.target.value))} /></div>
       </aside>
     </div>
   );

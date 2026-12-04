@@ -56,6 +56,7 @@ const local = {
     window.addEventListener('storage', onStorage);
     return () => { listeners.delete(fire); window.removeEventListener('storage', onStorage); };
   },
+  async remove(col, id) { const key = `${GAME_ID}:${col}`; write(key, read(key, []).filter((d) => d.id !== id)); },
   async put(col, doc) {
     const key = `${GAME_ID}:${col}`;
     const list = read(key, []).filter((d) => d.id !== doc.id);
@@ -100,6 +101,7 @@ const firebase = {
     fb().then(({ fs, db }) => { if (!cancelled) un = fs.onSnapshot(fs.collection(db, 'games', GAME_ID, col), (snap) => cb(snap.docs.map((d) => ({ ...d.data(), id: d.id })))); });
     return () => { cancelled = true; un(); };
   },
+  async remove(col, id) { const { fs, db } = await fb(); await fs.deleteDoc(fs.doc(db, 'games', GAME_ID, col, id)); },
   async put(col, doc) { const { fs, db } = await fb(); await fs.setDoc(fs.doc(db, 'games', GAME_ID, col, doc.id), doc); },
 };
 
@@ -112,3 +114,29 @@ export const currentQuestion = (config) => {
   const i = Math.min(config?.stage?.index || 0, Math.max(0, qs.length - 1));
   return qs[i];
 };
+
+/** Test bots — fake phone players so the host can rehearse party games solo. */
+export const BOT_NAMES = ['Bot Migs', 'Bot Bea', 'Bot Pao', 'Bot Kim', 'Bot Rina', 'Bot Jojo', 'Bot Joy', 'Bot Caloy'];
+const BOT_CAPTIONS = ['When the PR has 47 comments', 'Me reading “quick question” on Slack', 'Prod is fine. Prod is fine. Prod is fine.', 'Matt seeing a 13-pointer', 'POV: you said “it works on my machine”', 'Friday 5:59 PM deploy energy', 'When UAT becomes you-at', 'The face of a man who just saw the Jira board'];
+const BOT_WORDS = ['Chaos', 'Iconic', 'Legendary', 'Sabaw', 'Unbothered', 'Kilig', 'Petmalu', 'Vibes'];
+export async function addBots(teams) {
+  await Promise.all(BOT_NAMES.map((name, i) => store.put(LIVE.players, { id: `bot${i}`, name, teamId: teams[i % teams.length].id, joinedAt: Date.now(), bot: true })));
+}
+export async function removeBots() { await Promise.all(BOT_NAMES.map((_, i) => store.remove(LIVE.players, `bot${i}`))); }
+export async function botsWrite(qid, mode, players, existing, imp) {
+  const bots = players.filter((p) => p.bot && (!imp || imp.players.includes(p.id)) && !existing.some((c) => c.playerId === p.id));
+  await Promise.all(bots.map((b, i) => {
+    let text = mode === 'oneword' ? BOT_WORDS[(i + qid.length) % BOT_WORDS.length] : BOT_CAPTIONS[(i + qid.length) % BOT_CAPTIONS.length];
+    if (imp) text = imp.impostorId === b.id ? ['Hmm, important', 'We use it daily', 'Kinda stressful', 'Team thing'][i % 4] : `${imp.word.split(' ')[0].slice(0, 3)}… ${['daily', 'yes!', 'classic', 'always'][i % 4]}`;
+    return store.put(LIVE.captions, { id: `${qid}_${b.id}`, qid, playerId: b.id, playerName: b.name, teamId: b.teamId, text, order: Math.random() });
+  }));
+}
+export async function botsVote(qid, players, entries, byPlayer) {
+  const bots = players.filter((p) => p.bot);
+  await Promise.all(bots.map((b) => {
+    const opts = entries.filter((c) => c.playerId !== b.id);
+    if (!opts.length) return null;
+    const pick = opts[Math.floor(Math.random() * opts.length)];
+    return store.put(LIVE.votes, { id: `${qid}_${b.id}`, qid, playerId: b.id, captionId: byPlayer ? pick.playerId : pick.id });
+  }));
+}

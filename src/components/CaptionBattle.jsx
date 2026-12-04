@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PenLine, Trophy, Vote, Users } from 'lucide-react';
-import { store, LIVE } from '../lib/storage.js';
+import { store, LIVE, addBots, botsWrite, botsVote } from '../lib/storage.js';
 import { sfx } from '../lib/sound.js';
 
 export const playUrl = (teamId) => `${location.origin}${location.pathname}#play${teamId ? `?team=${teamId}` : ''}`;
@@ -59,6 +59,7 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
           <JoinCard />
           <div className="text-center space-y-3">
             <p className="text-white/70"><Users className="inline" size={18} /> {players.length} player{players.length === 1 ? '' : 's'} joined</p>
+            <button className="btn-ghost text-xs" onClick={() => addBots(config.teams)}>🤖 Add 8 test bots</button><br />
             <button className="btn-gold text-xl px-8 py-4" onClick={() => setPhase('write')}><PenLine /> {oneWord ? 'Open one-word answers!' : 'Open captions!'}</button>
           </div>
         </div>
@@ -71,6 +72,7 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
             <p className="font-display text-3xl text-neon animate-pulse">{oneWord ? '💬 Describe it in ONE word on your phones!' : '✍️ Write your captions on your phones!'}</p>
             <p className="text-6xl font-display my-3">{mine.length}<span className="text-white/40 text-2xl"> / {players.length}</span></p>
             <div className="flex flex-wrap justify-center gap-2 mb-3">{mine.map((c) => <span key={c.id} className="rounded-full bg-white/10 px-3 py-1 text-sm animate-pop">{team(c.teamId)?.emoji} {c.playerName} ✔</span>)}</div>
+            {players.some((p) => p.bot) && <button className="btn-ghost text-sm mr-2" onClick={() => botsWrite(q.id, q.mode, players, mine)}>🤖 Bots answer</button>}
             <button className="btn-primary text-lg" disabled={mine.length < 2} onClick={() => setPhase('vote')}><Vote /> Start voting</button>
           </div>
         </div>
@@ -86,7 +88,10 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
               </div>
             ))}
           </div>
-          <button className="btn-gold self-center text-lg" onClick={showResults}><Trophy /> Show results</button>
+          <div className="self-center flex gap-2">
+            {players.some((p) => p.bot) && <button className="btn-ghost text-sm" onClick={() => botsVote(q.id, players, mine, false)}>🤖 Bots vote</button>}
+            <button className="btn-gold text-lg" onClick={showResults}><Trophy /> Show results</button>
+          </div>
         </>
       )}
 

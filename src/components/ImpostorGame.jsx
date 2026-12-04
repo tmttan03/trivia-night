@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, Search, Trophy, Users, Vote } from 'lucide-react';
-import { store, LIVE, uid } from '../lib/storage.js';
+import { store, LIVE, uid, addBots, botsWrite, botsVote } from '../lib/storage.js';
 import { sfx } from '../lib/sound.js';
 import { IMPOSTOR_WORDS } from '../data/impostorWords.js';
 import { JoinCard } from './CaptionBattle.jsx';
@@ -60,6 +60,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
           <div className="text-center space-y-3">
             <p className="text-white/80 text-lg">Everyone gets the same secret Halosoft word… <b className="text-rose-400">except one impostor</b> who only gets a hint. Describe the word in ONE clue, then find the faker!</p>
             <p className="text-white/60"><Users className="inline" size={18} /> {active.length} players ready</p>
+            <button className="btn-ghost text-xs" onClick={() => addBots(config.teams)}>🤖 Add 8 test bots</button><br />
             <button className="btn-gold text-xl px-8 py-4" onClick={start}><Search /> Deal the secret words!</button>
           </div>
         </div>
@@ -71,6 +72,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
           <p className="text-white/60 mt-1">Be specific enough to prove you know the word… but vague enough that the impostor can’t guess it.</p>
           <p className="text-6xl font-display my-4">{gClues.length}<span className="text-white/40 text-2xl"> / {imp.players.length}</span></p>
           <div className="flex flex-wrap justify-center gap-2 mb-4">{gClues.map((c) => <span key={c.id} className="rounded-full bg-white/10 px-3 py-1 animate-pop">{team(c.teamId)?.emoji} {c.playerName} ✔</span>)}</div>
+          {players.some((p) => p.bot) && <button className="btn-ghost text-sm mr-2" onClick={() => botsWrite(imp.gid, 'impostor', players, gClues, imp)}>🤖 Bots give clues</button>}
           <button className="btn-primary text-lg" disabled={gClues.length < 3} onClick={() => setPhase('vote')}><Eye /> Show clues & vote</button>
         </div>
       )}
@@ -99,6 +101,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
               );
             })}
           </div>
+          {phase === 'vote' && players.some((p) => p.bot) && <button className="btn-ghost self-center text-sm" onClick={() => botsVote(imp.gid, players, gClues, true)}>🤖 Bots vote</button>}
           {phase === 'vote' && <button className="btn-gold self-center text-lg" onClick={results}><Trophy /> Reveal the impostor</button>}
           {phase === 'results' && <p className="text-center text-xs text-white/50">Scoring: impostor caught → +100 to each voter’s team who voted correctly · impostor escapes → +300 to the impostor’s team.</p>}
           {phase === 'results' && <button className="btn-ghost self-center" onClick={start}><Vote size={16} /> Play another round</button>}

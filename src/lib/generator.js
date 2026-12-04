@@ -175,3 +175,63 @@ export function generateRounds({ icebreakers, lore, custom }, submissions) {
 
   return out.sort((a, b) => a.round - b.round);
 }
+
+
+/** Jackbox-style "how to play" cards shown before each game. Keyed by mode first, then round. */
+export const INSTRUCTIONS = {
+  caption: { title: 'Caption It! 🎤', emoji: '🎤', steps: ['📱 Grab your phone (scan the QR code)', '✍️ Write the FUNNIEST caption for the meme', '🗳️ Vote for your favorite (not your own!)'], scoring: '+100 per vote · +200 for the top caption' },
+  oneword: { title: 'One Word 💬', emoji: '💬', steps: ['📱 Phones out!', '💬 Describe the moment in ONE word', '🗳️ Vote for the best word'], scoring: '+100 per vote · +200 for the winning word' },
+  impostor: { title: 'Find the Impostor 🕵️', emoji: '🕵️', steps: ['🤫 Everyone gets a secret word, except ONE impostor', '💡 Type ONE clue that proves you know it', '🗳️ Vote out the faker!'], scoring: 'Catch them: +100 per correct voter · Impostor escapes: +300' },
+  1: { title: 'Warm-Up', emoji: '☕', steps: ['👀 Read the question on screen', '🗣️ Shout or chat your team’s answer before the timer ends', '⚡ First correct team scores'], scoring: '+100 per correct answer' },
+  2: { title: "Sino 'To?", emoji: '👶', steps: ['👶 A blurry baby photo appears', '🔍 It gets clearer step by step', '🙋 Guess which teammate it is. Earlier guesses are riskier!'], scoring: '+200 for the right name' },
+  3: { title: 'Halosoft Lore', emoji: '🏆', steps: ['📜 Inside jokes, memes & teammate stories', '🤔 Pick the right teammate or answer', '😂 No wrong vibes, only wrong answers'], scoring: '+100 to +200 per correct answer' },
+  4: { title: 'Two Truths & One Lie', emoji: '🕵️', steps: ['📋 Three statements about one teammate', '🤥 One of them is a LIE', '🎯 Spot the lie!'], scoring: '+200 for catching the lie' },
+  5: { title: 'Sukatan Showdown', emoji: '📏', steps: ['📏 Who’s the tallest? Who’s the shortest?', '🎯 Guess heights. Closest wins!'], scoring: '+200 per correct answer' },
+  6: { title: 'Birthday Bash', emoji: '🎂', steps: ['🎈 Guess birthday months & who’s next', '🕯️ Guess the age (only for those who said OK!)'], scoring: '+100 to +200' },
+  8: { title: 'Superlative Awards', emoji: '🎖️', steps: ['🎖️ The most prestigious, least serious awards', '🗣️ Guess who won!'], scoring: '+100 per correct guess' },
+};
+export const isParty = (q) => ['caption', 'oneword', 'impostor'].includes(q?.mode);
+export const instructionFor = (q) => INSTRUCTIONS[isParty(q) ? q.mode : q.round] || INSTRUCTIONS[3];
+
+/** Rough seconds each item takes on stage. */
+export const estimateSeconds = (q) => (q.mode === 'impostor' ? 180 : isParty(q) ? 150 : q.type === 'photo' ? 45 : 35) + (q.intro ? 15 : 0);
+
+/**
+ * Quick Show: a short, randomized Jackbox-style lineup that fits the time budget.
+ * Every segment starts with an instruction card. One random party game closes the show.
+ */
+export function generateQuickShow(config, submissions, minutes = 7) {
+  const all = generateRounds(config, submissions).filter((q) => q.enabled !== false);
+  const by = (fn) => shuffle(all.filter(fn));
+  const pools = {
+    1: by((q) => q.round === 1),
+    2: by((q) => q.round === 2),
+    3: by((q) => q.round === 3 && !isParty(q)),
+    4: by((q) => q.round === 4),
+    5: by((q) => q.round === 5 && q.type !== 'reveal'),
+    6: by((q) => q.round === 6),
+  };
+  const partyModes = shuffle(['caption', 'oneword', 'impostor']);
+  const partyPick = (mode) => shuffle(all.filter((q) => q.mode === mode))[0];
+
+  const budget = minutes * 60;
+  const per = minutes <= 5 ? 2 : 3;
+  // Warm-up always opens; the middle segments are random; party game(s) close.
+  const middle = shuffle([2, 3, 4, 5, 6]).filter((r) => pools[r].length);
+  const order = [1, ...middle].filter((r) => pools[r].length);
+  const show = [];
+  let used = 0;
+  const parties = [];
+  for (const m of partyModes) { const p = partyPick(m); if (p) parties.push(p); if (parties.length >= (minutes >= 10 ? 2 : 1)) break; }
+  const partyTime = parties.reduce((t, p) => t + estimateSeconds(p) + 15, 0);
+
+  for (const r of order) {
+    const seg = pools[r].slice(0, r === 4 ? 1 : per);
+    const segTime = seg.reduce((t, q) => t + estimateSeconds(q), 15);
+    if (used + segTime + partyTime > budget) continue;
+    seg.forEach((q, i) => show.push({ ...q, id: uid(), seg: `s${r}`, intro: i === 0 }));
+    used += segTime;
+  }
+  parties.forEach((p) => show.push({ ...p, id: uid(), seg: `p${p.mode}${show.length}`, intro: true }));
+  return show;
+}

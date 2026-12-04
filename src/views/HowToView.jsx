@@ -85,8 +85,9 @@ export default function HowToView({ nav }) {
             <Step n="1" title="Share the links">Teams &amp; Backup → Share Links. Send the Submit link a few days before, and the Play links (or the Slack-ready message) on the day.</Step>
             <Step n="2" title="Review submissions">Check entries, baby photos and memes. Edit or delete anything that isn’t right for the big screen.</Step>
             <Step n="3" title="Tune the question bank">Edit ice breakers, Halosoft lore, custom questions and Superlative Awards. Use the Mode dropdown to turn any question into a caption battle.</Step>
-            <Step n="4" title="Auto-Generate Rounds ⚡">One click turns everything into Rounds 1 to 8. Reorder with the arrows; hide any question with the eye icon.</Step>
-            <Step n="5" title="Set teams & back up">Rename teams, choose the default timer, and download a .json backup before the event.</Step>
+            <Step n="4" title="Short on time? 🎲 Quick Show">Click <b>Quick Show · 5 min</b> or <b>10 min</b> for a random Jackbox-style lineup: a warm-up, a few random segments, then a party game to close. Each game opens with an instruction card that counts down automatically. Click it again for a fresh random lineup.</Step>
+            <Step n="5" title="Or the full game ⚡">One click turns everything into Rounds 1 to 8. Reorder with the arrows; hide any question with the eye icon.</Step>
+            <Step n="6" title="Set teams & back up">Rename teams, choose the default timer, and download a .json backup before the event.</Step>
             <button className="btn-primary w-full" onClick={() => nav('host')}><Settings2 size={18} /> Open Host Forge</button>
           </div>
           <div className="card p-6 space-y-5">
