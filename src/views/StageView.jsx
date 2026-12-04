@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Maximize, Pause, Play, RotateCcw, Sparkles, Timer, Volume2, VolumeX, ZoomIn, Crown } from 'lucide-react';
 import { CategoryBadge, Confetti } from '../components/ui.jsx';
 import CaptionBattle from '../components/CaptionBattle.jsx';
+import { store, LIVE } from '../lib/storage.js';
 import ImpostorGame from '../components/ImpostorGame.jsx';
 import { ROUNDS, instructionFor } from '../lib/generator.js';
 import { sfx, setMuted } from '../lib/sound.js';
@@ -44,6 +45,13 @@ export default function StageView({ config, saveConfig }) {
     return () => clearTimeout(t);
   }, [intro, introLeft]);
   useEffect(() => { setMuted(muted); }, [muted]);
+  // Phone answers for regular multiple-choice questions
+  const [answers, setAnswers] = useState([]);
+  const [players, setPlayers] = useState([]);
+  useEffect(() => store.subscribeList(LIVE.votes, setAnswers), []);
+  useEffect(() => store.subscribeList(LIVE.players, setPlayers), []);
+  const qAnswers = answers.filter((a) => a.qid === `mc_${q?.id}`);
+  const countFor = (o) => qAnswers.filter((a) => a.captionId === o).length;
 
   useEffect(() => {
     if (!running) return;
@@ -52,7 +60,17 @@ export default function StageView({ config, saveConfig }) {
     return () => clearTimeout(t);
   }, [running, left]);
 
-  const reveal = () => { setRunning(false); setLevel(3); setStage({ revealed: true }); sfx.chime(); setConfetti(Date.now()); };
+  const reveal = () => {
+    setRunning(false); setLevel(3); sfx.chime(); setConfetti(Date.now());
+    const awarded = stage.awarded || {};
+    const key = `mc_${q.id}`;
+    if (!awarded[key] && qAnswers.length && q.options?.length && !['caption', 'oneword', 'impostor'].includes(q.mode)) {
+      // Every team with at least one correct phone answer gets the question's points
+      const winners = new Set(qAnswers.filter((a) => a.captionId === q.answer).map((a) => players.find((p) => p.id === a.playerId)?.teamId).filter(Boolean));
+      const pts = q.points || 100;
+      saveConfig({ ...config, teams: config.teams.map((t) => (winners.has(t.id) ? { ...t, score: t.score + pts } : t)), stage: { ...stage, index, revealed: true, awarded: { ...awarded, [key]: true } } });
+    } else setStage({ revealed: true });
+  };
   const go = (d) => { const i = Math.max(0, Math.min(questions.length - 1, index + d)); sfx.whoosh(); setStage({ index: i, revealed: false, phase: 'idle' }); };
   const award = (teamId, pts) => {
     sfx.point(); setBumped(teamId + Date.now());
@@ -137,6 +155,9 @@ export default function StageView({ config, saveConfig }) {
               </div>
             )}
 
+            {q.options?.length > 0 && !['caption', 'oneword', 'impostor'].includes(q.mode) && players.length > 0 && (
+              <p className="mt-3 text-teal-300 font-bold">📱 {qAnswers.length} / {players.length} answered on phones{revealed ? ' · teams with a correct answer got the points!' : ''}</p>
+            )}
             {(q.image || (revealed && q.revealImage)) && (
               <div className="my-5 flex justify-center gap-4 flex-wrap">
                 {q.image && (
@@ -161,7 +182,8 @@ export default function StageView({ config, saveConfig }) {
                       ${revealed ? (correct ? 'border-neon scale-[1.03] shadow-2xl shadow-neon/40 ring-4 ring-neon/50' : 'opacity-30 border-transparent') : 'border-white/10'}`}>
                       <span className="font-display text-2xl w-10 h-10 grid place-items-center rounded-lg bg-black/30">{LETTERS[i]}</span>
                       <span className="text-lg md:text-2xl font-semibold">{o}</span>
-                      {revealed && correct && <Sparkles className="ml-auto text-neon" />}
+                      {revealed && qAnswers.length > 0 && <span className="ml-auto rounded-full bg-black/40 px-3 py-1 text-sm font-bold">📱 {countFor(o)}</span>}
+                      {revealed && correct && <Sparkles className={qAnswers.length ? 'text-neon' : 'ml-auto text-neon'} />}
                     </div>
                   );
                 })}

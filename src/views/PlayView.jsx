@@ -105,6 +105,8 @@ export default function PlayView({ config }) {
         ) : (
           <div className="card p-8 text-center animate-pop"><div className="text-6xl mb-3">🚨</div><h3 className="font-display text-2xl neon-title">The impostor is revealed!</h3><p className="text-white/60 mt-2">Look at the big screen.</p></div>
         )
+      ) : q && !isBattle && !imp && q.options?.length > 0 && !['caption', 'oneword', 'impostor'].includes(q.mode) ? (
+        <McAnswer q={q} me={me} votes={votes} revealed={!!config.stage?.revealed} />
       ) : !isBattle || phase === 'idle' ? (
         <div className="card p-8 text-center animate-pop">
           <div className="text-6xl mb-3 animate-bounce">👀</div>
@@ -149,6 +151,34 @@ export default function PlayView({ config }) {
           <p className="text-white/60 mt-2">Check the big screen to see who won.</p>
         </div>
       )}
+    </div>
+  );
+}
+
+const LETTERS = 'ABCDEFGH';
+const COLORS = ['from-electric/80 to-purple-900', 'from-teal-500/80 to-teal-900', 'from-neon/80 to-amber-700', 'from-pink-500/80 to-rose-900'];
+function McAnswer({ q, me, votes, revealed }) {
+  const mine = votes.find((v) => v.qid === `mc_${q.id}` && v.playerId === me.id);
+  const pick = (o) => { if (!revealed) store.put(LIVE.votes, { id: `mc_${q.id}_${me.id}`, qid: `mc_${q.id}`, playerId: me.id, captionId: o }); };
+  return (
+    <div className="space-y-3 animate-pop">
+      <p className="text-white/90 text-lg whitespace-pre-line">{q.prompt}</p>
+      {q.options.map((o, i) => {
+        const picked = mine?.captionId === o; const right = revealed && o === q.answer;
+        return (
+          <button key={i} onClick={() => pick(o)} disabled={revealed}
+            className={`w-full text-left rounded-2xl p-4 flex items-center gap-3 bg-gradient-to-r ${COLORS[i % 4]} border-4 transition active:scale-95
+              ${right ? 'border-neon' : picked ? 'border-white' : 'border-transparent'} ${revealed && !right ? 'opacity-40' : ''}`}>
+            <span className="font-display text-xl w-9 h-9 grid place-items-center rounded-lg bg-black/30">{LETTERS[i]}</span>
+            <span className="font-semibold text-lg flex-1">{o}</span>
+            {picked && !revealed && <CheckCircle2 />}
+          </button>
+        );
+      })}
+      <p className="text-center text-sm">
+        {revealed ? (mine?.captionId === q.answer ? <span className="text-teal-300 font-bold">🎉 Correct! Your team scores.</span> : mine ? <span className="text-rose-300">😅 Not this time!</span> : <span className="text-white/50">You didn’t answer this one.</span>)
+          : mine ? <span className="text-teal-300">✔ Locked in. Tap another to change before the reveal.</span> : <span className="text-white/50">Tap your answer!</span>}
+      </p>
     </div>
   );
 }
