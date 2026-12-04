@@ -69,7 +69,9 @@ export default function StageView({ config, saveConfig }) {
     if (!awarded[key] && qAnswers.length && q.options?.length && !['caption', 'oneword', 'impostor'].includes(q.mode)) {
       // Every player with the correct answer scores (team mode: their team scores once)
       const pts = q.points || 100;
-      const got = Object.fromEntries(qAnswers.filter((a) => a.captionId === q.answer).map((a) => [a.playerId, pts]));
+      const got = q.type === 'match'
+        ? Object.fromEntries(qAnswers.map((a) => [a.playerId, q.items.filter((it, i) => a.picks?.[i] === it.answer).length * pts]))
+        : Object.fromEntries(qAnswers.filter((a) => a.captionId === q.answer).map((a) => [a.playerId, pts]));
       saveConfig({ ...addPoints(config, players, got, { perTeamOnce: true }), stage: { ...stage, index, revealed: true, awarded: { ...awarded, [key]: true } } });
     } else setStage({ revealed: true });
   };
@@ -168,7 +170,7 @@ export default function StageView({ config, saveConfig }) {
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div className="flex items-center gap-3">
             <span className="font-display text-neon text-lg">ROUND {q.round}</span>
-            <span className="text-white/70 hidden sm:inline">{ROUNDS[q.round]}</span>
+            <span className="text-white/70 hidden sm:inline">{q.seg ? how.title : ROUNDS[q.round]}</span>
           </div>
           <div className="flex items-center gap-3">
             <CategoryBadge category={q.category} big />
@@ -217,7 +219,7 @@ export default function StageView({ config, saveConfig }) {
             )}
 
             {q.options?.length > 0 && !['caption', 'oneword', 'impostor'].includes(q.mode) && players.length > 0 && (
-              <p className="mt-3 text-teal-300 font-bold">📱 {qAnswers.length} / {players.length} answered on phones{revealed ? ' · teams with a correct answer got the points!' : ''}</p>
+              <p className="mt-3 text-teal-300 font-bold">📱 {qAnswers.length} / {players.length} answered on phones{revealed ? ' · points added! 🎉' : ''}</p>
             )}
             {(q.image || (revealed && q.revealImage)) && (
               <div className="my-5 flex justify-center gap-4 flex-wrap">
@@ -230,7 +232,31 @@ export default function StageView({ config, saveConfig }) {
               </div>
             )}
 
-            {q.mode === 'impostor' ? (
+            {q.type === 'match' ? (
+              <div className="mt-6 grid grid-cols-2 md:grid-cols-3 gap-4">
+                {q.items.map((it, i) => {
+                  const right = qAnswers.filter((a) => a.picks?.[i] === it.answer).length;
+                  return (
+                    <div key={i} className="flex flex-col items-center gap-2 animate-pop" style={{ animationDelay: `${i * 0.1}s` }}>
+                      {it.photo ? (
+                        <div className="relative w-36 h-36 md:w-44 md:h-44 rounded-full overflow-hidden border-4 border-neon shadow-xl shadow-neon/20">
+                          <img src={it.photo} alt={`baby ${i + 1}`} className="w-full h-full object-cover transition-all duration-[1500ms] ease-out" style={obscure()} />
+                          <span className="absolute top-1 left-1/2 -translate-x-1/2 font-display text-2xl bg-black/60 rounded-full w-10 h-10 grid place-items-center">{String.fromCharCode(65 + i)}</span>
+                        </div>
+                      ) : (
+                        <div className="w-full min-h-28 rounded-2xl bg-gradient-to-br from-electric/50 to-purple-900 border-2 border-electric/60 grid place-items-center p-3 relative">
+                          <span className="absolute top-2 left-3 font-display text-neon">{String.fromCharCode(65 + i)}</span>
+                          <span className={`font-display text-center ${/\p{Extended_Pictographic}/u.test(it.label) && it.label.length <= 12 ? 'text-5xl' : 'text-2xl'}`}>{it.label}</span>
+                        </div>
+                      )}
+                      {revealed
+                        ? <p className="font-display text-xl text-neon animate-pop">{it.answer}{qAnswers.length > 0 && <span className="text-sm text-white/60 font-body"> · 📱 {right}/{qAnswers.length}</span>}</p>
+                        : <p className="font-display text-xl text-white/40">???</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : q.mode === 'impostor' ? (
               <ImpostorGame q={q} config={config} saveConfig={saveConfig} onCelebrate={() => setConfetti(Date.now())} />
             ) : ['caption', 'oneword'].includes(q.mode) ? (
               <CaptionBattle q={q} config={config} saveConfig={saveConfig} onCelebrate={() => setConfetti(Date.now())} />
@@ -269,7 +295,7 @@ export default function StageView({ config, saveConfig }) {
           <button className={running ? 'btn-ghost' : 'btn-teal'} onClick={() => { sfx.unlock(); setIntro(false); setRunning(!running); }}>{running ? <Pause size={16} /> : <Play size={16} />}{running ? 'Pause' : 'Start timer'}</button>
           <button className="btn-ghost" onClick={() => { setRunning(false); setLeft(duration); }}><RotateCcw size={16} /></button>
           <div className="flex gap-1">{[15, 30, 45].map((s) => <button key={s} className={`btn px-2 py-1 text-sm ${duration === s ? 'bg-neon text-black' : 'bg-white/5'}`} onClick={() => { setDuration(s); setLeft(s); setRunning(false); }}><Timer size={12} />{s}s</button>)}</div>
-          {(q.photo || q.image) && !revealed && (
+          {(q.photo || q.image || q.type === 'match') && !revealed && (
             <>
               <button className="btn-ghost" onClick={() => { setLevel((l) => Math.min(3, l + 1)); sfx.whoosh(); }} disabled={level === 3}><ZoomIn size={16} />Clearer ({level}/3)</button>
               <button className="btn-ghost p-2" title="Hide again" onClick={() => setLevel(0)}><RotateCcw size={14} /></button>

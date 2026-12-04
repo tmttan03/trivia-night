@@ -2,11 +2,11 @@ import { uid } from './storage.js';
 
 export const ROUNDS = {
   1: 'Ice Breaker Warm-Up',
-  2: "Sino 'To? (Baby Edition)",
+  2: "Sino 'To? (Baby Match) 👶",
   3: 'Halosoft Lore & Weirdest Moments',
   4: 'Two Truths & One Lie',
-  5: 'Sukatan Showdown 📏 (Who’s the Tallest?)',
-  6: 'Birthday Bash 🎂',
+  5: 'Sino pinakamataas? 📏',
+  6: 'Sino pinakamatanda? 🎂',
   7: 'Party Games 🎉 (Caption It · One Word · Impostor)',
   8: 'Halosoft Superlative Awards',
 };
@@ -46,14 +46,22 @@ export function generateRounds({ icebreakers, lore, custom }, submissions) {
   icebreakers.filter((q) => q.enabled !== false).forEach((q) => out.push({ ...q, id: uid(), round: 1, source: 'bank' }));
 
   // Round 2 — baby photos
-  shuffle(submissions.filter((s) => s.photo)).forEach((s) => {
+  // One "match the babies" board per group of up to 6 photos (instead of one question per baby)
+  const babies = shuffle(submissions.filter((s) => s.photo));
+  for (let g = 0; g < babies.length; g += 6) {
+    const group = babies.slice(g, g + 6);
+    if (group.length < 2) { // a lone leftover photo joins as a classic single question
+      const s = group[0];
+      out.push({ id: uid(), round: 2, category: 'baby', type: 'photo', points: 200, prompt: "Sino 'To? Who is this adorable baby?", photo: s.photo, answer: nameOf(s), options: choicesFor(nameOf(s), names), note: s.fullName || '', enabled: true });
+      continue;
+    }
     out.push({
-      id: uid(), round: 2, category: 'baby', type: 'photo', points: 200,
-      prompt: "Sino 'To? Who is this adorable baby?",
-      photo: s.photo, answer: nameOf(s), options: choicesFor(nameOf(s), names),
-      note: s.team ? `${s.fullName || nameOf(s)} — ${s.team}` : s.fullName, enabled: true,
+      id: uid(), round: 2, category: 'baby', type: 'match', points: 100,
+      prompt: "Sino 'To? Match each baby to the teammate!",
+      items: group.map((s) => ({ photo: s.photo, answer: nameOf(s) })),
+      options: shuffle(group.map(nameOf)), answer: '', note: '+100 for every baby you matched correctly 👶', enabled: true,
     });
-  });
+  }
 
   // Round 3 — weird / good-times stories + lore
   shuffle(submissions.filter((s) => s.weird?.trim())).forEach((s) => out.push({
@@ -78,7 +86,6 @@ export function generateRounds({ icebreakers, lore, custom }, submissions) {
     ['firstDay', '🚪 Whose first-day-at-Halosoft story is this?', 'lore'],
     ['guilty', '🙈 Whose guilty pleasure is this?', 'lore'],
     ['dreamTrip', '✈️ Whose dream destination is this?', 'travel'],
-    ['emojis', '🔮 Who describes themselves with these 3 emojis?', 'lore'],
   ];
   WHOSE.forEach(([k, label, category]) => {
     shuffle(submissions.filter((s) => s[k]?.trim())).slice(0, 4).forEach((s) => out.push({
@@ -107,58 +114,46 @@ export function generateRounds({ icebreakers, lore, custom }, submissions) {
     });
   });
 
-  // Round 5 — Sukatan Showdown (heights)
-  const tall = submissions.filter((s) => Number(s.heightCm) > 0).map((s) => ({ name: nameOf(s), h: Number(s.heightCm) }));
-  if (tall.length >= 3) {
-    const byH = [...tall].sort((a, b) => b.h - a.h);
-    const list = (arr) => arr.map((x) => `${x.name} — ${x.h} cm`).join(' • ');
-    const q4 = (prompt, answer, others, note) => out.push({ id: uid(), round: 5, category: 'height', type: 'mc', points: 200, prompt, answer, options: shuffle([answer, ...others]), note, enabled: true });
-    q4('📏 Who is the TALLEST in the whole team?', byH[0].name, shuffle(byH.slice(1).map((x) => x.name)).slice(0, 3), `🦒 ${byH[0].name} at ${byH[0].h} cm! Top 3: ${list(byH.slice(0, 3))}`);
-    q4('🐭 Who is the most fun-sized teammate (shortest)?', byH.at(-1).name, shuffle(byH.slice(0, -1).map((x) => x.name)).slice(0, 3), `💖 ${byH.at(-1).name} at ${byH.at(-1).h} cm — small but terrible… ly awesome.`);
-    shuffle(tall).slice(0, 4).forEach((p) => {
-      const opts = shuffle([-12, -6, 6, 12]).slice(0, 3).map((d) => `${p.h + d} cm`);
-      q4(`How tall is ${p.name}?`, `${p.h} cm`, opts, `Closest guess wins!`);
-    });
-    if (tall.length >= 4) {
-      const four = shuffle(tall).slice(0, 4);
-      const order = [...four].sort((a, b) => b.h - a.h);
-      out.push({ id: uid(), round: 5, category: 'height', type: 'mc', points: 300, prompt: `Line them up! Who is tallest among: ${four.map((x) => x.name).join(', ')}?`, answer: order[0].name, options: four.map((x) => x.name), note: `Tallest → shortest: ${list(order)}`, enabled: true });
+  // Matching boards: one question pairs up to 6 teammates at once (much faster than one-by-one)
+  const board = (round, category, prompt, pairs, note = '') => {
+    for (let g = 0; g < pairs.length; g += 6) {
+      const grp = pairs.slice(g, g + 6);
+      if (grp.length < 2) continue;
+      out.push({ id: uid(), round, category, type: 'match', points: 100, prompt, items: grp, options: shuffle([...new Set(grp.map((x) => x.answer))]), answer: '', note, enabled: true });
     }
-    out.push({ id: uid(), round: 5, category: 'height', type: 'reveal', points: 0, prompt: '📊 The Official Halosoft PH Height Chart', answer: 'See the full lineup below!', options: [], note: byH.map((x, i) => `${i + 1}. ${x.name} — ${x.h} cm`).join('\n'), enabled: true });
+  };
+  const uniqBy = (arr, key) => { const seen = new Set(); return arr.filter((x) => (seen.has(key(x)) ? false : seen.add(key(x)))); };
+
+  // Round 3 extra — Sino itong emoji? (3-emoji self-descriptions ↔ names)
+  board(3, 'lore', '🔮 Sino itong emoji? Match each emoji trio to the teammate!',
+    shuffle(submissions.filter((s) => s.emojis?.trim())).map((s) => ({ label: s.emojis.trim(), answer: nameOf(s) })), '+100 for every correct match');
+
+  // Round 5 — Sino pinakamataas? (names ↔ heights, one board)
+  const tall = shuffle(uniqBy(submissions.filter((s) => Number(s.heightCm) > 0), (s) => Number(s.heightCm)));
+  if (tall.length >= 2) {
+    const grp = tall.slice(0, 6).sort((x, y) => Number(y.heightCm) - Number(x.heightCm));
+    board(5, 'height', '📏 Sino pinakamataas? Match each teammate to their height!',
+      shuffle(grp.map((s) => ({ label: nameOf(s), answer: `${Number(s.heightCm)} cm` }))),
+      `🦒 Tallest: ${nameOf(grp[0])} (${grp[0].heightCm} cm) · Most fun-sized: ${nameOf(grp.at(-1))} (${grp.at(-1).heightCm} cm)`);
   }
 
-  // Round 6 — Birthday Bash (month/day for everyone; age only for opt-ins)
+  // Round 6 — Sino pinakamatanda? (ages only for opt-ins) + birthday months for everyone
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const bdays = submissions.filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s.birthdate || '')).map((s) => {
     const [y, m, d] = s.birthdate.split('-').map(Number);
     const now = new Date();
     const age = now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0);
-    return { name: nameOf(s), y, m, d, age, showAge: !!s.shareAge };
+    return { name: nameOf(s), m, d, age, ok: !!s.shareAge };
   });
-  const bq = (prompt, answer, options, note, points = 100) => out.push({ id: uid(), round: 6, category: 'birthday', type: 'mc', points, prompt, answer, options, note, enabled: true });
-  if (bdays.length >= 3) {
-    shuffle(bdays).slice(0, 4).forEach((p) => {
-      const others = shuffle(MONTHS.filter((_, i) => i !== p.m - 1)).slice(0, 3);
-      bq(`🎈 In which month was ${p.name} born?`, MONTHS[p.m - 1], shuffle([MONTHS[p.m - 1], ...others]), `🎂 ${p.name}'s birthday: ${MONTHS[p.m - 1]} ${p.d}!`);
-    });
-    const today = new Date();
-    const daysUntil = (p) => { let t = new Date(today.getFullYear(), p.m - 1, p.d); if (t < new Date(today.toDateString())) t = new Date(today.getFullYear() + 1, p.m - 1, p.d); return Math.round((t - new Date(today.toDateString())) / 864e5); };
-    const next = [...bdays].sort((a, b) => daysUntil(a) - daysUntil(b));
-    bq('🎁 Whose birthday is coming up NEXT?', next[0].name, shuffle([next[0].name, ...shuffle(next.slice(1)).slice(0, 3).map((x) => x.name)]), `🥳 ${next[0].name} — ${MONTHS[next[0].m - 1]} ${next[0].d} (${daysUntil(next[0])} days to go). Plan the cake!`);
-    const byMonth = {};
-    bdays.forEach((p) => (byMonth[p.m] ??= []).push(p.name));
-    const twins = Object.entries(byMonth).find(([, n]) => n.length >= 2);
-    if (twins) bq(`👯 ${twins[1][0]} has a “birthday-month twin” — who is it?`, twins[1][1], shuffle([twins[1][1], ...shuffle(bdays.map((x) => x.name).filter((n) => !twins[1].includes(n))).slice(0, 3)]), `Both born in ${MONTHS[twins[0] - 1]}!`);
+  const agers = shuffle(uniqBy(bdays.filter((p) => p.ok), (p) => p.age)).slice(0, 6);
+  if (agers.length >= 2) {
+    const oldest = [...agers].sort((x, y) => y.age - x.age)[0];
+    board(6, 'birthday', '🎂 Sino pinakamatanda? Match each teammate to their age!',
+      agers.map((p) => ({ label: p.name, answer: String(p.age) })), `👑 Most experienced: ${oldest.name} (${oldest.age}) · only teammates who said OK are included`);
   }
-  const agers = shuffle(bdays.filter((p) => p.showAge));
-  agers.slice(0, 4).forEach((p) => {
-    const opts = shuffle([p.age, ...shuffle([-4, -2, 2, 3, 5]).slice(0, 3).map((d) => p.age + d)]).map(String);
-    bq(`🕯️ Guess the age! How old is ${p.name}?`, String(p.age), opts, `Closest guess wins! (${p.name} said it's okay to share 😄)`, 200);
-  });
-  if (agers.length >= 3) {
-    const young = [...agers].sort((a, b) => b.y - a.y || b.m - a.m || b.d - a.d);
-    bq('🍼 Among these teammates, who is the YOUNGEST?', young[0].name, shuffle(young.slice(0, 4).map((x) => x.name)), `Baby of the group: ${young[0].name}!`, 200);
-  }
+  const months = shuffle(uniqBy(bdays, (p) => p.m)).slice(0, 6);
+  if (months.length >= 2) board(6, 'birthday', '🎈 Birthday months! Match each teammate to their birthday month!',
+    months.map((p) => ({ label: p.name, answer: MONTHS[p.m - 1] })), '🎉 Don’t forget to greet them!');
 
   // Round 7 — Caption It! (teammate-submitted memes → phone caption battles)
   shuffle(submissions.flatMap((s) => (s.memes || []).map((img) => ({ img, by: nameOf(s) })))).forEach(({ img, by }) => out.push({
@@ -183,18 +178,18 @@ export const INSTRUCTIONS = {
   oneword: { title: 'One Word 💬', emoji: '💬', steps: ['📱 Phones out!', '💬 Describe the moment in ONE word', '🗳️ Vote for the best word'], scoring: '+100 per vote · +200 for the winning word' },
   impostor: { title: 'Find the Impostor 🕵️', emoji: '🕵️', steps: ['🤫 Everyone gets a secret word, except ONE impostor', '💡 Type ONE clue that proves you know it', '🗳️ Vote out the faker!'], scoring: 'Catch them: +100 for each correct voter · Impostor escapes: +300' },
   1: { title: 'Warm-Up', emoji: '☕', steps: ['👀 Read the question on screen', '📱 Tap your answer on your phone before the timer ends', '⚡ Everyone with the right answer scores'], scoring: '+100 per correct answer' },
-  2: { title: "Sino 'To?", emoji: '👶', steps: ['👶 A blurry baby photo appears', '🔍 It gets clearer step by step', '🙋 Guess which teammate it is. Earlier guesses are riskier!'], scoring: '+200 for the right name' },
+  2: { title: "Sino 'To?", emoji: '👶', steps: ['👶 All the baby photos appear at once', '📱 On your phone, pick the teammate for each baby', '🔍 The host can sharpen the photos step by step'], scoring: '+100 for every correct match' },
   3: { title: 'Halosoft Lore', emoji: '🏆', steps: ['📜 Inside jokes, memes & teammate stories', '🤔 Pick the right teammate or answer', '😂 No wrong vibes, only wrong answers'], scoring: '+100 to +200 per correct answer' },
   4: { title: 'Two Truths & One Lie', emoji: '🕵️', steps: ['📋 Three statements about one teammate', '🤥 One of them is a LIE', '🎯 Spot the lie!'], scoring: '+200 for catching the lie' },
-  5: { title: 'Sukatan Showdown', emoji: '📏', steps: ['📏 Who’s the tallest? Who’s the shortest?', '🎯 Guess heights. Closest wins!'], scoring: '+200 per correct answer' },
-  6: { title: 'Birthday Bash', emoji: '🎂', steps: ['🎈 Guess birthday months & who’s next', '🕯️ Guess the age (only for those who said OK!)'], scoring: '+100 to +200' },
+  5: { title: 'Sino pinakamataas?', emoji: '📏', steps: ['📏 A board of teammates and heights', '📱 Match each teammate to their height on your phone'], scoring: '+100 for every correct match' },
+  6: { title: 'Sino pinakamatanda?', emoji: '🎂', steps: ['🎂 Match teammates to their ages (only those who said OK!) or birthday months', '📱 Pick on your phone, one board at a time'], scoring: '+100 for every correct match' },
   8: { title: 'Superlative Awards', emoji: '🎖️', steps: ['🎖️ The most prestigious, least serious awards', '🗣️ Guess who won!'], scoring: '+100 per correct guess' },
 };
 export const isParty = (q) => ['caption', 'oneword', 'impostor'].includes(q?.mode);
 export const instructionFor = (q) => INSTRUCTIONS[isParty(q) ? q.mode : q.round] || INSTRUCTIONS[3];
 
 /** Rough seconds each item takes on stage. */
-export const estimateSeconds = (q) => (q.mode === 'impostor' ? 180 : isParty(q) ? 150 : q.type === 'photo' ? 45 : 35) + (q.intro ? 15 : 0);
+export const estimateSeconds = (q) => (q.mode === 'impostor' ? 180 : isParty(q) ? 150 : q.type === 'match' ? 90 : q.type === 'photo' ? 45 : 35) + (q.intro ? 15 : 0);
 
 /**
  * Quick Show: a short, randomized Jackbox-style lineup that fits the time budget.
@@ -208,7 +203,7 @@ export function generateQuickShow(config, submissions, minutes = 7) {
     2: by((q) => q.round === 2),
     3: by((q) => q.round === 3 && !isParty(q)),
     4: by((q) => q.round === 4),
-    5: by((q) => q.round === 5 && q.type !== 'reveal'),
+    5: by((q) => q.round === 5),
     6: by((q) => q.round === 6),
   };
   const partyModes = shuffle(['caption', 'oneword', 'impostor']);
@@ -226,12 +221,51 @@ export function generateQuickShow(config, submissions, minutes = 7) {
   const partyTime = parties.reduce((t, p) => t + estimateSeconds(p) + 15, 0);
 
   for (const r of order) {
-    const seg = pools[r].slice(0, r === 4 ? 1 : per);
+    const seg = pools[r].slice(0, [2, 4, 5, 6].includes(r) ? 1 : per);
     const segTime = seg.reduce((t, q) => t + estimateSeconds(q), 15);
     if (used + segTime + partyTime > budget) continue;
     seg.forEach((q, i) => show.push({ ...q, id: uid(), seg: `s${r}`, intro: i === 0 }));
     used += segTime;
   }
   parties.forEach((p) => show.push({ ...p, id: uid(), seg: `p${p.mode}${show.length}`, intro: true }));
+  return show;
+}
+
+
+/** Game segments the host can mix and match in "Build My Game". */
+export const SEGMENTS = [
+  { key: 'warmup', label: 'Ice Breaker Warm-Up', emoji: '☕', pick: (q) => q.round === 1, def: 3, max: 15 },
+  { key: 'baby', label: "Sino 'To? (Baby Match)", emoji: '👶', pick: (q) => q.round === 2, def: 1, max: 5 },
+  { key: 'lore', label: 'Halosoft Lore & Stories', emoji: '🏆', pick: (q) => q.round === 3 && !isParty(q) && q.type !== 'match', def: 3, max: 30 },
+  { key: 'ttl', label: 'Two Truths & One Lie', emoji: '🕵️', pick: (q) => q.round === 4, def: 2, max: 10 },
+  { key: 'height', label: 'Sino pinakamataas? (Height Match)', emoji: '📏', pick: (q) => q.round === 5, def: 1, max: 2 },
+  { key: 'bday', label: 'Sino pinakamatanda? (Age & Birthday Match)', emoji: '🎂', pick: (q) => q.round === 6, def: 1, max: 3 },
+  { key: 'emoji', label: 'Sino itong emoji? (Emoji Match)', emoji: '🔮', pick: (q) => q.type === 'match' && q.round === 3, def: 1, max: 2 },
+  { key: 'caption', label: 'Caption It!', emoji: '🎤', pick: (q) => q.mode === 'caption', def: 1, max: 5 },
+  { key: 'oneword', label: 'One Word', emoji: '💬', pick: (q) => q.mode === 'oneword', def: 1, max: 5 },
+  { key: 'impostor', label: 'Find the Impostor', emoji: '🕵️‍♀️', pick: (q) => q.mode === 'impostor', def: 1, max: 3 },
+  { key: 'awards', label: 'Superlative Awards', emoji: '🎖️', pick: (q) => q.category === 'award', def: 1, max: 5 },
+];
+
+/** How many items each segment can offer right now (depends on submissions and the question bank). */
+export function segmentAvailability(config, submissions) {
+  const all = generateRounds(config, submissions).filter((q) => q.enabled !== false);
+  return Object.fromEntries(SEGMENTS.map((sg) => [sg.key, all.filter(sg.pick).length]));
+}
+
+/** Build a lineup from the host's picks: [{ key, count }] in the order given. */
+export function generateCustom(config, submissions, picks, { shuffleOrder = false } = {}) {
+  const all = generateRounds(config, submissions).filter((q) => q.enabled !== false);
+  const used = new Set();
+  const list = shuffleOrder ? shuffle(picks) : picks;
+  const show = [];
+  list.forEach(({ key, count }) => {
+    const sg = SEGMENTS.find((x) => x.key === key);
+    if (!sg || !count) return;
+    shuffle(all.filter((q) => sg.pick(q) && !used.has(q))).slice(0, count).forEach((q, i) => {
+      used.add(q);
+      show.push({ ...q, id: uid(), seg: `${key}${show.length}`, intro: i === 0 });
+    });
+  });
   return show;
 }

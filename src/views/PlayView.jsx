@@ -125,7 +125,7 @@ export default function PlayView({ config }) {
           <div className="card p-8 text-center animate-pop"><div className="text-6xl mb-3">🚨</div><h3 className="font-display text-2xl neon-title">The impostor is revealed!</h3><p className="text-white/60 mt-2">Look at the big screen.</p></div>
         )
       ) : config.stage?.started && q && !isBattle && !imp && q.options?.length > 0 && !['caption', 'oneword', 'impostor'].includes(q.mode) ? (
-        <McAnswer q={q} me={me} votes={votes} revealed={!!config.stage?.revealed} />
+        q.type === 'match' ? <MatchAnswer q={q} me={me} votes={votes} revealed={!!config.stage?.revealed} /> : <McAnswer q={q} me={me} votes={votes} revealed={!!config.stage?.revealed} />
       ) : !isBattle || phase === 'idle' ? (
         <div className="card p-8 text-center animate-pop">
           <div className="text-6xl mb-3 animate-bounce">{config.stage?.started ? '👀' : '✅'}</div>
@@ -198,6 +198,44 @@ function McAnswer({ q, me, votes, revealed }) {
         {revealed ? (mine?.captionId === q.answer ? <span className="text-teal-300 font-bold">🎉 Correct! You score.</span> : mine ? <span className="text-rose-300">😅 Not this time!</span> : <span className="text-white/50">You didn’t answer this one.</span>)
           : mine ? <span className="text-teal-300">✔ Locked in. Tap another to change before the reveal.</span> : <span className="text-white/50">Tap your answer!</span>}
       </p>
+    </div>
+  );
+}
+
+function MatchAnswer({ q, me, votes, revealed }) {
+  const mine = votes.find((v) => v.qid === `mc_${q.id}` && v.playerId === me.id);
+  const picks = mine?.picks || {};
+  const choose = (i, name) => {
+    if (revealed) return;
+    const next = { ...picks, [i]: name };
+    // a name can only be used once: clear it from any other baby
+    Object.keys(next).forEach((k) => { if (Number(k) !== i && next[k] === name) delete next[k]; });
+    store.put(LIVE.votes, { id: `mc_${q.id}_${me.id}`, qid: `mc_${q.id}`, playerId: me.id, picks: next });
+  };
+  const done = q.items.filter((_, i) => picks[i]).length;
+  const correct = q.items.filter((it, i) => picks[i] === it.answer).length;
+  return (
+    <div className="space-y-3 animate-pop">
+      <p className="text-white/90 text-lg">{q.prompt}</p>
+      <p className="text-xs text-white/50">{revealed ? '' : `Matched ${done}/${q.items.length}. Pick one for each; you can change until the reveal.`}</p>
+      {q.items.map((it, i) => (
+        <div key={i} className={`rounded-2xl p-3 border-2 ${revealed ? (picks[i] === it.answer ? 'border-teal-300 bg-teal-500/10' : 'border-rose-500/60 bg-rose-500/10') : 'border-white/10 bg-black/30'}`}>
+          <div className="flex items-center gap-3 mb-2">
+            {it.photo
+              ? <img src={it.photo} alt="" className="w-14 h-14 rounded-full object-cover border-2 border-neon" style={{ filter: revealed ? 'none' : 'blur(3px)' }} />
+              : <span className="font-bold text-lg flex-1">{it.label}</span>}
+            <span className="font-display text-2xl text-neon">{String.fromCharCode(65 + i)}</span>
+            {revealed && <span className="ml-auto text-sm">{picks[i] === it.answer ? '✅' : `❌ ${it.answer}`}</span>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {q.options.map((name) => (
+              <button key={name} disabled={revealed} onClick={() => choose(i, name)}
+                className={`rounded-full px-3 py-1.5 text-sm font-semibold border transition ${picks[i] === name ? 'bg-neon text-black border-neon' : 'bg-white/5 border-white/15'} ${revealed ? 'opacity-70' : 'active:scale-95'}`}>{name}</button>
+            ))}
+          </div>
+        </div>
+      ))}
+      {revealed && <p className="text-center font-bold text-teal-300">You matched {correct}/{q.items.length}! +{correct * (q.points || 100)} points</p>}
     </div>
   );
 }

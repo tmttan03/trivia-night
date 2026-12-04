@@ -143,3 +143,15 @@ export function QuestionEditor({ value, onChange, showRound }) {
     </div>
   );
 }
+
+/** Blurs content (answers, photos) for the host until clicked, so the host can still play along. */
+export function Spoiler({ hide, children, className = '', label = 'Tap to peek' }) {
+  const [open, setOpen] = useState(false);
+  if (!hide || open) return <div className={className}>{children}{hide && <button type="button" className="text-[10px] text-white/40 underline ml-1" onClick={() => setOpen(false)}>hide</button>}</div>;
+  return (
+    <div className={`relative cursor-pointer select-none ${className}`} onClick={() => setOpen(true)} title={label}>
+      <div className="blur-md pointer-events-none" aria-hidden="true">{children}</div>
+      <span className="absolute inset-0 grid place-items-center text-[11px] font-bold text-white/80"><span className="rounded-full bg-black/60 px-2 py-0.5">🙈 {label}</span></span>
+    </div>
+  );
+}

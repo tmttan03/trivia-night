@@ -1,8 +1,8 @@
 import { uiAlert, uiConfirm, uiPrompt } from '../lib/dialog.jsx';
 import React, { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Pencil, Plus, Trash2, Upload, Wand2, RotateCcw, Users, Library, Trophy, ListOrdered, Settings } from 'lucide-react';
-import { CategoryBadge, Modal, QuestionEditor } from '../components/ui.jsx';
-import { generateRounds, generateQuickShow, estimateSeconds, ROUNDS } from '../lib/generator.js';
+import { CategoryBadge, Modal, QuestionEditor, Spoiler } from '../components/ui.jsx';
+import { generateRounds, generateQuickShow, generateCustom, segmentAvailability, SEGMENTS, estimateSeconds, ROUNDS } from '../lib/generator.js';
 import { compressImage } from '../lib/image.js';
 import { store, uid, isShared, addBots, removeBots, resetGame, deleteSession, sessionUrl, GAME_ID, leaveSession } from '../lib/storage.js';
 import { DEMO_TEAMMATES } from '../data/seed.js';
@@ -21,6 +21,39 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
   const [flash, setFlash] = useState('');
   const fileRef = useRef();
   const toast = (m) => { setFlash(m); setTimeout(() => setFlash(''), 2500); };
+
+  // Spoiler shield: other people's photos and answers stay blurred so the host can play along
+  const SHIELD_KEY = `trivia-shield:${GAME_ID}`;
+  const [shield, setShield] = useState(() => localStorage.getItem(SHIELD_KEY) !== 'off');
+  const toggleShield = () => { localStorage.setItem(SHIELD_KEY, shield ? 'off' : 'on'); setShield(!shield); };
+  const myIds = (() => { try { return JSON.parse(localStorage.getItem(`trivia-mysubs:${GAME_ID}`)) || []; } catch { return []; } })();
+  const hideSub = (s) => shield && !myIds.includes(s.id);
+
+  // Build My Game
+  const [builder, setBuilder] = useState(null);
+  const openBuilder = () => {
+    const saved = config.settings.builder;
+    const picks = saved?.picks || SEGMENTS.map((sg) => ({ key: sg.key, on: ['warmup', 'baby', 'lore', 'ttl', 'caption', 'impostor'].includes(sg.key), count: sg.def }));
+    // include any new segment types not in an older saved list
+    SEGMENTS.forEach((sg) => { if (!picks.some((p) => p.key === sg.key)) picks.push({ key: sg.key, on: false, count: sg.def }); });
+    setBuilder({ picks, shuffleOrder: !!saved?.shuffleOrder, avail: segmentAvailability(config, subs) });
+  };
+  const buildGame = async () => {
+    const chosen = builder.picks.filter((p) => p.on && p.count > 0);
+    if (!chosen.length) return toast('Pick at least one game.');
+    if (config.rounds.length && !(await uiConfirm('Replace the current lineup with your custom game?'))) return;
+    const rounds = generateCustom(config, subs, chosen, { shuffleOrder: builder.shuffleOrder });
+    await saveConfig({ ...config, rounds, settings: { ...config.settings, builder: { picks: builder.picks, shuffleOrder: builder.shuffleOrder } }, stage: { index: 0, revealed: false, phase: 'idle' } });
+    setBuilder(null); setTab('rounds');
+    toast(`🎛️ Custom game ready: ${rounds.length} items, ~${Math.round(rounds.reduce((t, q) => t + estimateSeconds(q), 0) / 60)} min`);
+  };
+  const setPick = (i, patch) => setBuilder((b) => ({ ...b, picks: b.picks.map((p, j) => (j === i ? { ...p, ...patch } : p)) }));
+  const movePick = (i, d) => setBuilder((b) => { const a = [...b.picks]; const j = i + d; if (j < 0 || j >= a.length) return b; [a[i], a[j]] = [a[j], a[i]]; return { ...b, picks: a }; });
+
+  // Section controls in Game Rounds (by segment when built from the builder/quick show, else by round)
+  const sectionOf = (q) => (q.seg ? q.seg.replace(/\d+$/, '') : `r${q.round}`);
+  const toggleSection = (key, on) => saveConfig({ ...config, rounds: config.rounds.map((q) => (sectionOf(q) === key ? { ...q, enabled: on } : q)) });
+  const removeSection = async (key, label) => { if (await uiConfirm(`Remove the whole “${label}” section from this game?`)) saveConfig({ ...config, rounds: config.rounds.filter((q) => sectionOf(q) !== key) }); };
 
   const updList = (list, fn) => saveConfig({ ...config, [list]: fn(config[list]) });
   const saveItem = () => {
@@ -71,14 +104,16 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
         <button className="btn-ghost p-1" onClick={() => move(list, i, -1)} disabled={i === 0}><ArrowUp size={14} /></button>
         <button className="btn-ghost p-1" onClick={() => move(list, i, 1)} disabled={i === n - 1}><ArrowDown size={14} /></button>
       </div>
-      {(q.photo || q.image) && <img src={q.photo || q.image} className="w-14 h-14 rounded-full object-cover" alt="" />}
+      {(q.photo || q.image) && <Spoiler hide={shield && !!q.photo} label="peek"><img src={q.photo || q.image} className="w-14 h-14 rounded-full object-cover" alt="" /></Spoiler>}
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-2 mb-1">
           {list === 'rounds' && <span className="text-xs font-bold text-neon">R{q.round}</span>}
           <CategoryBadge category={q.category} /><span className="text-xs text-white/50">{q.points} pts</span>
         </div>
         <p className="text-sm whitespace-pre-line line-clamp-3">{q.prompt}</p>
-        <p className="text-xs text-teal-300 mt-1">✔ {q.answer}</p>
+        {q.type === 'match'
+          ? <Spoiler hide={shield} className="mt-1"><div className="flex flex-wrap gap-1">{q.items.map((it, k) => <span key={k} className="text-[11px] rounded-full bg-white/10 px-2 py-0.5">{it.photo ? <img src={it.photo} className="inline w-4 h-4 rounded-full object-cover mr-1" alt="" /> : `${it.label} → `}{it.answer}</span>)}</div></Spoiler>
+          : q.answer ? <Spoiler hide={shield} className="mt-1"><p className="text-xs text-teal-300">✔ {q.answer}</p></Spoiler> : null}
       </div>
       <div className="flex gap-1">
         <button className="btn-ghost p-2" title="Toggle on/off" onClick={() => toggle(list, q.id)}>{q.enabled === false ? <EyeOff size={14} /> : <Eye size={14} />}</button>
@@ -102,6 +137,8 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
             await addBots(config.teams);
             toast('🧪 Test feed loaded: 10 demo teammates + 8 bot players. Now pick a Quick Show!');
           }}>🧪 Load Test Feed</button>
+          <button className="btn-gold" onClick={openBuilder}>🎛️ Build My Game</button>
+          <button className={`btn ${shield ? 'bg-electric text-white' : 'bg-white/5'}`} onClick={toggleShield} title="Blur other people's photos and answers so you can play too">{shield ? '🙈 Spoiler shield ON' : '👀 Showing answers'}</button>
           <button className="btn-teal" onClick={() => quickShow(5)} title="Random lineup, ~5 minutes">🎲 Quick Show · 5 min</button>
           <button className="btn-teal" onClick={() => quickShow(10)} title="Random lineup, ~10 minutes">🎲 Quick Show · 10 min</button>
           <button className="btn-ghost" onClick={generate}><Wand2 size={18} /> Full Game (all rounds)</button>
@@ -122,7 +159,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
             {subs.map((s) => (
               <div key={s.id} className="card p-4">
                 <div className="flex items-center gap-3 mb-2">
-                  {s.photo ? <img src={s.photo} className="w-14 h-14 rounded-full object-cover border-2 border-neon" alt="" /> : <div className="w-14 h-14 rounded-full bg-white/10 grid place-items-center">👶</div>}
+                  {s.photo ? <Spoiler hide={hideSub(s)} label="peek"><img src={s.photo} className="w-14 h-14 rounded-full object-cover border-2 border-neon" alt="" /></Spoiler> : <div className="w-14 h-14 rounded-full bg-white/10 grid place-items-center">👶</div>}
                   <div className="min-w-0 flex-1">
                     <p className="font-bold truncate">{s.nickname} {s.demo && <span className="text-[10px] text-teal-300">DEMO</span>}</p>
                     <p className="text-xs text-white/50 truncate">{s.fullName} · {s.team}{s.heightCm ? ` · ${s.heightCm} cm` : ''}{s.birthdate ? ` · 🎂${s.shareAge ? '' : ' (no age)'}` : ''}</p>
@@ -130,9 +167,12 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
                   <button className="btn-ghost p-2" onClick={() => setEditSub({ ...s })}><Pencil size={14} /></button>
                   <button className="btn-ghost p-2" onClick={async () => (await uiConfirm(`Delete ${s.nickname}?`)) && store.deleteSubmission(s.id)}><Trash2 size={14} /></button>
                 </div>
+                {myIds.includes(s.id) && <p className="text-[10px] text-neon mb-1">⭐ Your submission</p>}
+                <Spoiler hide={hideSub(s)} label="Tap to peek at answers">
                 <ul className="text-xs text-white/70 space-y-1">
                   <li>😂 {s.weird || '—'}</li><li>💛 {s.memory || '—'}</li><li>🤯 {s.fact || '—'}</li><li className="text-rose-300">🤥 {s.lie || '—'}</li><li>☕ {s.coffee || '—'}</li>{s.emojis && <li>🔮 {s.emojis}</li>}{s.memes?.length > 0 && <li className="flex gap-1 pt-1">{s.memes.map((m, i) => <img key={i} src={m} className="w-10 h-10 rounded object-cover" alt="" />)}</li>}{s.ownQ && <li className="text-electric">🧠 {s.ownQ} → {s.ownA}</li>}
                 </ul>
+                </Spoiler>
               </div>
             ))}
           </div>
@@ -167,12 +207,18 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
       {tab === 'rounds' && (
         config.rounds.length === 0 ? <p className="card p-6 text-center text-white/50">Click <b className="text-neon">Auto-Generate Rounds</b> to build the game from submissions + the question bank.</p> : (
           <div className="space-y-6">
-            {Object.entries(ROUNDS).map(([r, name]) => {
-              const items = config.rounds.map((q, i) => ({ q, i })).filter(({ q }) => q.round === Number(r));
-              if (!items.length) return null;
+            {[...new Set(config.rounds.map(sectionOf))].map((key) => {
+              const items = config.rounds.map((q, i) => ({ q, i })).filter(({ q }) => sectionOf(q) === key);
+              const seg = SEGMENTS.find((sg) => sg.key === key);
+              const label = seg ? `${seg.emoji} ${seg.label}` : `Round ${items[0].q.round}: ${ROUNDS[items[0].q.round]}`;
+              const onCount = items.filter(({ q }) => q.enabled !== false).length;
               return (
-                <section key={r}>
-                  <h3 className="font-display text-lg text-neon mb-2">Round {r}: {name} <span className="text-white/40 text-sm">({items.filter(({ q }) => q.enabled !== false).length})</span></h3>
+                <section key={key} className={onCount ? '' : 'opacity-50'}>
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <h3 className="font-display text-lg text-neon flex-1">{label} <span className="text-white/40 text-sm">({onCount}/{items.length} on)</span></h3>
+                    <button className="btn-ghost text-xs" onClick={() => toggleSection(key, onCount === 0)}>{onCount === 0 ? <><Eye size={14} /> Show section</> : <><EyeOff size={14} /> Hide section</>}</button>
+                    <button className="btn-ghost text-xs text-rose-300" onClick={() => removeSection(key, label)}><Trash2 size={14} /> Remove</button>
+                  </div>
                   <div className="space-y-2">{items.map(({ q, i }) => <QRow key={q.id} list="rounds" q={q} i={i} n={config.rounds.length} />)}</div>
                 </section>
               );
@@ -291,6 +337,35 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
           </section>
         </div>
       )}
+
+      <Modal open={!!builder} onClose={() => setBuilder(null)} title="🎛️ Build My Game" wide>
+        {builder && <div className="space-y-3">
+          <p className="text-sm text-white/60">Tick the games you want, set how many of each, and use the arrows to set the order. Each game opens with an instruction card.</p>
+          {builder.picks.map((p, i) => {
+            const sg = SEGMENTS.find((x) => x.key === p.key); if (!sg) return null;
+            const avail = builder.avail[p.key] || 0;
+            return (
+              <div key={p.key} className={`flex items-center gap-3 rounded-xl border p-3 ${p.on && avail ? 'border-neon/50 bg-neon/5' : 'border-white/10 bg-black/20'} ${avail ? '' : 'opacity-50'}`}>
+                <div className="flex flex-col gap-1">
+                  <button className="btn-ghost p-1" onClick={() => movePick(i, -1)} disabled={i === 0}><ArrowUp size={12} /></button>
+                  <button className="btn-ghost p-1" onClick={() => movePick(i, 1)} disabled={i === builder.picks.length - 1}><ArrowDown size={12} /></button>
+                </div>
+                <label className="flex items-center gap-3 flex-1 cursor-pointer">
+                  <input type="checkbox" className="w-5 h-5 accent-yellow-400" checked={p.on} disabled={!avail} onChange={(e) => setPick(i, { on: e.target.checked })} />
+                  <span className="text-2xl">{sg.emoji}</span>
+                  <span><span className="font-bold">{sg.label}</span><br /><span className="text-xs text-white/50">{avail ? `${avail} available` : 'Nothing available yet (needs submissions or questions)'}</span></span>
+                </label>
+                <input type="number" min="1" max={Math.min(sg.max, avail || 1)} className="input w-20 text-center" value={p.count} disabled={!p.on || !avail} onChange={(e) => setPick(i, { count: Math.max(1, Math.min(Number(e.target.value) || 1, sg.max)) })} />
+              </div>
+            );
+          })}
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={builder.shuffleOrder} onChange={(e) => setBuilder({ ...builder, shuffleOrder: e.target.checked })} /> 🎲 Shuffle the order of the games (Jackbox-style surprise)</label>
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <p className="text-sm text-white/60">≈ {builder.picks.filter((p) => p.on && (builder.avail[p.key] || 0)).reduce((t, p) => t + Math.min(p.count, builder.avail[p.key]), 0)} items</p>
+            <button className="btn-gold" onClick={buildGame}>🎛️ Build this game</button>
+          </div>
+        </div>}
+      </Modal>
 
       <Modal open={!!edit} onClose={() => setEdit(null)} title="Edit question">
         {edit && <>
