@@ -28,6 +28,7 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
   useEffect(() => store.subscribeList(LIVE.votes, setVotes), []);
   useEffect(() => store.subscribeList(LIVE.players, setPlayers), []);
 
+  const oneWord = q.mode === 'oneword';
   const active = config.stage?.battleQid === q.id;
   const phase = active ? config.stage?.phase || 'idle' : 'idle';
   const mine = useMemo(() => captions.filter((c) => c.qid === q.id).sort((a, b) => a.order - b.order), [captions, q.id]);
@@ -58,7 +59,7 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
           <JoinCard />
           <div className="text-center space-y-3">
             <p className="text-white/70"><Users className="inline" size={18} /> {players.length} player{players.length === 1 ? '' : 's'} joined</p>
-            <button className="btn-gold text-xl px-8 py-4" onClick={() => setPhase('write')}><PenLine /> Open captions!</button>
+            <button className="btn-gold text-xl px-8 py-4" onClick={() => setPhase('write')}><PenLine /> {oneWord ? 'Open one-word answers!' : 'Open captions!'}</button>
           </div>
         </div>
       )}
@@ -67,7 +68,7 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
         <div className="grid md:grid-cols-[auto,1fr] gap-4 items-center">
           <JoinCard compact />
           <div className="text-center">
-            <p className="font-display text-3xl text-neon animate-pulse">✍️ Write your captions on your phones!</p>
+            <p className="font-display text-3xl text-neon animate-pulse">{oneWord ? '💬 Describe it in ONE word on your phones!' : '✍️ Write your captions on your phones!'}</p>
             <p className="text-6xl font-display my-3">{mine.length}<span className="text-white/40 text-2xl"> / {players.length}</span></p>
             <div className="flex flex-wrap justify-center gap-2 mb-3">{mine.map((c) => <span key={c.id} className="rounded-full bg-white/10 px-3 py-1 text-sm animate-pop">{team(c.teamId)?.emoji} {c.playerName} ✔</span>)}</div>
             <button className="btn-primary text-lg" disabled={mine.length < 2} onClick={() => setPhase('vote')}><Vote /> Start voting</button>
@@ -89,6 +90,14 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
         </>
       )}
 
+      {phase === 'results' && oneWord && (
+        <div className="flex flex-wrap justify-center items-center gap-x-6 gap-y-2 py-4">
+          {ranked.map((c, i) => { const n = tally(c.id); return (
+            <span key={c.id} className={`font-display animate-pop ${i === 0 && n > 0 ? 'text-neon' : ['text-teal-300', 'text-electric', 'text-pink-400', 'text-white'][i % 4]}`}
+              style={{ fontSize: `${1.2 + Math.min(n, 6) * 0.6}rem`, animationDelay: `${i * 0.1}s` }}>{c.text}</span>
+          ); })}
+        </div>
+      )}
       {phase === 'results' && (
         <div className="space-y-2">
           {ranked.map((c, i) => {

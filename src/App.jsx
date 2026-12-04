@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Gamepad2, HelpCircle, Mic2, Send, Settings2, Tv } from 'lucide-react';
 import { store, isShared } from './lib/storage.js';
-import { defaultConfig, PH_LORE, PH_LORE_2, PH_LORE_3, PH_LORE_4, PH_LORE_5 } from './data/seed.js';
+import { defaultConfig, PARTY_PACK, PH_LORE, PH_LORE_2, PH_LORE_3, PH_LORE_4, PH_LORE_5 } from './data/seed.js';
 import { PinGate } from './components/ui.jsx';
 import SubmitView from './views/SubmitView.jsx';
 import HostView from './views/HostView.jsx';
@@ -31,6 +31,10 @@ export default function App() {
     if (fixCaption) {
       const fix = (q) => (q.prompt?.startsWith('🎭 MATT MOOD METER') ? { ...q, mode: 'caption', options: [], answer: '', hideImage: false, points: 0 } : q);
       store.saveConfig({ ...remoteConfig, lore: [...(remoteConfig.lore || []), ...missing.flatMap((k) => packs[k])].map(fix), rounds: (remoteConfig.rounds || []).map(fix), packs: { ...remoteConfig.packs, ...Object.fromEntries(missing.map((k) => [k, true])), ph4c: true } });
+      return;
+    }
+    if (!remoteConfig.packs?.ph6) {
+      store.saveConfig({ ...remoteConfig, custom: [...(remoteConfig.custom || []), ...PARTY_PACK], packs: { ...remoteConfig.packs, ph6: true } });
       return;
     }
     if (missing.length) store.saveConfig({ ...remoteConfig, lore: [...(remoteConfig.lore || []), ...missing.flatMap((k) => packs[k])], packs: { ...remoteConfig.packs, ...Object.fromEntries(missing.map((k) => [k, true])) } });

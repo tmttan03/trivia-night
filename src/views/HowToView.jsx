@@ -15,7 +15,7 @@ const ROUNDS = [
   ['🕵️', 'Two Truths & One Lie', 'Three statements about a teammate. Spot the lie.'],
   ['📏', 'Sukatan Showdown', 'Who’s the tallest? Who’s the most fun-sized? Guess the heights.'],
   ['🎂', 'Birthday Bash', 'Birthday months, whose birthday is next, and (only if they said OK) guess the age.'],
-  ['🎤', 'Caption It!', 'Write the funniest caption for a meme on your phone, then vote for the best one.'],
+  ['🎉', 'Party Games', 'Caption It! (funniest meme caption), One Word (describe a moment in one word), and Find the Impostor. All played on your phone.'],
   ['🎖️', 'Superlative Awards', 'Halosoft’s most prestigious (and least serious) awards.'],
 ];
 
@@ -52,7 +52,8 @@ export default function HowToView({ nav }) {
               <Step n="2" title="Open the Play link on your phone 📱">Scan the QR code on screen or open your team’s link (<code className="text-teal-300">#play</code>). Enter your name and pick your team.</Step>
               <Step n="3" title="Caption battles ✍️">When a meme pops up, your phone shows a text box. Write your funniest caption, then hit Submit.</Step>
               <Step n="4" title="Vote 🗳️">Captions show up anonymously. Tap your favorite (you can’t vote for your own). Every vote = +100 for the writer’s team, and the top caption gets +200!</Step>
-              <Step n="5" title="Cheer loudly 🎉">Points land on the scoreboard live. Highest score at the end wins bragging rights.</Step>
+              <Step n="5" title="One Word 💬 & Find the Impostor 🕵️">One Word: describe the moment in a single word, then vote; the reveal shows a word cloud. Impostor: everyone gets the same secret Halosoft word except one impostor, who only gets a hint. Give ONE clue, then vote for who’s faking. Catch them = +100 per correct voter’s team; impostor escapes = +300 for their team.</Step>
+              <Step n="6" title="Cheer loudly 🎉">Points land on the scoreboard live. Highest score at the end wins bragging rights.</Step>
               <button className="btn-teal w-full" onClick={() => nav('play')}><Smartphone size={18} /> Go to Play</button>
             </div>
           </section>

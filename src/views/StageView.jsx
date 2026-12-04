@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Maximize, Pause, Play, RotateCcw, Sparkles, Timer, Volume2, VolumeX, ZoomIn, Crown } from 'lucide-react';
 import { CategoryBadge, Confetti } from '../components/ui.jsx';
 import CaptionBattle from '../components/CaptionBattle.jsx';
+import ImpostorGame from '../components/ImpostorGame.jsx';
 import { ROUNDS } from '../lib/generator.js';
 import { sfx, setMuted } from '../lib/sound.js';
 
@@ -129,7 +130,9 @@ export default function StageView({ config, saveConfig }) {
               </div>
             )}
 
-            {q.mode === 'caption' ? (
+            {q.mode === 'impostor' ? (
+              <ImpostorGame q={q} config={config} saveConfig={saveConfig} onCelebrate={() => setConfetti(Date.now())} />
+            ) : ['caption', 'oneword'].includes(q.mode) ? (
               <CaptionBattle q={q} config={config} saveConfig={saveConfig} onCelebrate={() => setConfetti(Date.now())} />
             ) : q.options?.length > 0 ? (
               <div className={`grid gap-3 mt-auto pt-6 ${q.options.length === 3 ? 'md:grid-cols-1' : 'md:grid-cols-2'}`}>

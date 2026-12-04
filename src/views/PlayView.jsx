@@ -20,13 +20,19 @@ export default function PlayView({ config }) {
 
   const q = currentQuestion(config);
   const phase = config.stage?.phase || 'idle';
-  const isBattle = q?.mode === 'caption' && config.stage?.battleQid === q?.id;
+  const isBattle = ['caption', 'oneword'].includes(q?.mode) && config.stage?.battleQid === q?.id;
+  const oneWord = q?.mode === 'oneword';
+  const imp = q?.mode === 'impostor' && config.stage?.battleQid === q?.id ? config.stage?.imp : null;
+  const inImp = imp && imp.players?.includes(me?.id);
+  const impClue = captions.find((c) => c.qid === imp?.gid && c.playerId === me?.id);
+  const impVote = votes.find((v) => v.qid === imp?.gid && v.playerId === me?.id);
+  const impClues = captions.filter((c) => c.qid === imp?.gid).sort((a, b) => a.order - b.order);
   const myCaption = captions.find((c) => c.qid === q?.id && c.playerId === me?.id);
   const myVote = votes.find((v) => v.qid === q?.id && v.playerId === me?.id);
   const ballot = useMemo(() => captions.filter((c) => c.qid === q?.id).sort((a, b) => a.order - b.order), [captions, q?.id]);
   const team = config.teams.find((t) => t.id === me?.teamId);
 
-  useEffect(() => { setText(myCaption?.text || ''); }, [q?.id, myCaption?.id]);
+  useEffect(() => { setText((imp ? impClue?.text : myCaption?.text) || ''); }, [q?.id, myCaption?.id, imp?.gid, impClue?.id]);
 
   const join = async () => {
     if (!name.trim() || !teamId) return;
@@ -57,7 +63,49 @@ export default function PlayView({ config }) {
         <button className="text-white/40 text-xs" onClick={() => { localStorage.removeItem(ME_KEY); setMe(null); }}>switch</button>
       </div>
 
-      {!isBattle || phase === 'idle' ? (
+      {imp && phase !== 'idle' ? (
+        !inImp ? (
+          <div className="card p-8 text-center"><div className="text-5xl mb-2">🍿</div><p className="font-display text-xl text-neon">You joined after the words were dealt</p><p className="text-white/60">Watch this round — you’re in the next one!</p></div>
+        ) : phase === 'clue' ? (
+          <div className="card p-5 space-y-3 animate-pop">
+            {imp.impostorId === me.id ? (
+              <div className="rounded-2xl bg-rose-600/30 border-2 border-rose-500 p-5 text-center">
+                <p className="font-display text-3xl text-rose-300">😈 YOU ARE THE IMPOSTOR</p>
+                <p className="mt-2">You don’t know the word. Hint: <b className="text-neon">{imp.hint}</b></p>
+                <p className="text-xs text-white/60 mt-1">Write a clue that blends in. Don’t get caught!</p>
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-teal-500/20 border-2 border-teal-300 p-5 text-center">
+                <p className="text-sm text-white/70">Your secret word is</p>
+                <p className="font-display text-4xl text-neon">{imp.word}</p>
+                <p className="text-xs text-white/60 mt-1">🤫 Don’t show anyone! Give ONE clue that proves you know it.</p>
+              </div>
+            )}
+            <input className="input text-lg" maxLength={30} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your one clue…" />
+            <button className="btn-gold w-full py-3" disabled={!text.trim() || busy} onClick={async () => {
+              setBusy(true);
+              await store.put(LIVE.captions, { id: impClue?.id || uid(), qid: imp.gid, playerId: me.id, playerName: me.name, teamId: me.teamId, text: text.trim(), order: impClue?.order ?? Math.random() });
+              setBusy(false);
+            }}><Send size={18} />{impClue ? 'Update clue' : 'Submit clue'}</button>
+            {impClue && <p className="text-teal-300 text-sm text-center">✔ Clue in! Wait for the vote.</p>}
+          </div>
+        ) : phase === 'vote' ? (
+          <div className="card p-5 space-y-3 animate-pop">
+            <p className="font-display text-neon">🕵️ WHO’S THE IMPOSTOR?</p>
+            {impClues.map((c) => {
+              const self = c.playerId === me.id; const picked = impVote?.captionId === c.playerId;
+              return (
+                <button key={c.id} disabled={self} onClick={() => store.put(LIVE.votes, { id: `${imp.gid}_${me.id}`, qid: imp.gid, playerId: me.id, captionId: c.playerId })}
+                  className={`w-full text-left rounded-xl p-4 border-2 ${picked ? 'border-neon bg-neon/15' : 'border-white/10 bg-black/30'} ${self ? 'opacity-40' : 'active:scale-95'}`}>
+                  <b>{c.playerName}</b>: “{c.text}”{self && <span className="text-xs text-white/50"> (you)</span>}{picked && <CheckCircle2 className="inline ml-2 text-neon" size={16} />}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="card p-8 text-center animate-pop"><div className="text-6xl mb-3">🚨</div><h3 className="font-display text-2xl neon-title">The impostor is revealed!</h3><p className="text-white/60 mt-2">Look at the big screen.</p></div>
+        )
+      ) : !isBattle || phase === 'idle' ? (
         <div className="card p-8 text-center animate-pop">
           <div className="text-6xl mb-3 animate-bounce">👀</div>
           <h3 className="font-display text-2xl text-neon">Eyes on the big screen!</h3>
@@ -65,10 +113,12 @@ export default function PlayView({ config }) {
         </div>
       ) : phase === 'write' ? (
         <div className="card p-5 space-y-3 animate-pop">
-          <p className="flex items-center gap-2 font-display text-neon"><PenLine size={18} /> WRITE YOUR CAPTION</p>
+          <p className="flex items-center gap-2 font-display text-neon"><PenLine size={18} /> {oneWord ? 'DESCRIBE IT IN ONE WORD' : 'WRITE YOUR CAPTION'}</p>
           <p className="text-white/80 whitespace-pre-line">{q.prompt}</p>
           {q.image && <img src={q.image} alt="" className="rounded-xl max-h-48 mx-auto" />}
-          <textarea className="input min-h-[90px] text-lg" maxLength={120} value={text} onChange={(e) => setText(e.target.value)} placeholder="Make it funny…" />
+          {oneWord
+            ? <input className="input text-2xl text-center" maxLength={24} value={text} onChange={(e) => setText(e.target.value.replace(/\s+/g, ''))} placeholder="OneWord" />
+            : <textarea className="input min-h-[90px] text-lg" maxLength={120} value={text} onChange={(e) => setText(e.target.value)} placeholder="Make it funny…" />}
           <button className="btn-gold w-full py-3" disabled={!text.trim() || busy} onClick={async () => {
             setBusy(true);
             await store.put(LIVE.captions, { id: myCaption?.id || uid(), qid: q.id, playerId: me.id, playerName: me.name, teamId: me.teamId, text: text.trim(), order: myCaption?.order ?? Math.random() });
@@ -78,7 +128,7 @@ export default function PlayView({ config }) {
         </div>
       ) : phase === 'vote' ? (
         <div className="card p-5 space-y-3 animate-pop">
-          <p className="flex items-center gap-2 font-display text-neon"><Vote size={18} /> VOTE FOR THE FUNNIEST</p>
+          <p className="flex items-center gap-2 font-display text-neon"><Vote size={18} /> {oneWord ? 'VOTE FOR THE BEST WORD' : 'VOTE FOR THE FUNNIEST'}</p>
           <p className="text-xs text-white/50">You can’t vote for your own. Tap to change your vote anytime.</p>
           {ballot.map((c, i) => {
             const mine = c.playerId === me.id;

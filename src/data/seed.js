@@ -87,6 +87,17 @@ export const PH_LORE_5 = [
   lq('🤖 AI GLOW-UP: Nick ran a teammate through an AI headshot generator. Who is this supposed to be?', 'Sir Earvin', pick('Sir Earvin', ['Kevin', 'Steve', 'Kenji']), '📸 Studio-lit, black-and-white, LinkedIn-ready. Sir Earvin, the AI version. Courtesy of Nick!', { image: '/memes/earvin-ai-headshot.png', category: 'meme' }),
 ];
 
+/** Pack 6 — party games (round 7) */
+const party = (mode, prompt, extra = {}) => ({ id: uid(), category: mode === 'impostor' ? 'custom' : 'meme', type: 'mc', mode, round: 7, points: 0, enabled: true, prompt, answer: '', options: [], note: '', hideImage: false, ...extra });
+export const PARTY_PACK = [
+  party('oneword', '💬 ONE WORD: Describe Matt’s face during refinement.', { image: '/memes/matt-glare.png' }),
+  party('oneword', '💬 ONE WORD: Describe the 2 AM “it was staging the whole time” moment.'),
+  party('oneword', '💬 ONE WORD: Describe JT’s mic during the typhoon report. 🌪️'),
+  party('oneword', '💬 ONE WORD: Describe the Halosoft PH team in 2026.'),
+  party('impostor', '🕵️ FIND THE IMPOSTOR: Round 1'),
+  party('impostor', '🕵️ FIND THE IMPOSTOR: Round 2'),
+];
+
 export const DEFAULT_TEAMS = [
   { id: 't1', name: 'Team Barako', emoji: '☕', score: 0 },
   { id: 't2', name: 'Mt. Apo Climbers', emoji: '🏔️', score: 0 },
@@ -98,9 +109,10 @@ export const defaultConfig = () => ({
   teams: DEFAULT_TEAMS.map((t) => ({ ...t })),
   icebreakers: ICEBREAKERS.map((q) => ({ ...q })),
   lore: [...LORE, ...PH_LORE, ...PH_LORE_2, ...PH_LORE_3, ...PH_LORE_4, ...PH_LORE_5].map((q) => ({ ...q })),
-  packs: { ph1: true, ph2: true, ph3: true, ph4: true, ph5: true, ph4c: true },
+  packs: { ph1: true, ph2: true, ph3: true, ph4: true, ph5: true, ph4c: true, ph6: true },
   custom: [
-    { id: uid(), category: 'award', type: 'mc', points: 100, enabled: true, round: 5, prompt: '🎖️ Halosoft Superlative: “Most Likely to Reply ‘Noted’ at 2 AM”', answer: 'Alex', options: [], note: 'Host can edit this award in the Question Forge!' },
+    ...PARTY_PACK.map((q) => ({ ...q })),
+    { id: uid(), category: 'award', type: 'mc', points: 100, enabled: true, round: 8, prompt: '🎖️ Halosoft Superlative: “Most Likely to Reply ‘Noted’ at 2 AM”', answer: 'Alex', options: [], note: 'Host can edit this award in the Question Forge!' },
   ],
   rounds: [],
   settings: { timer: 30 },

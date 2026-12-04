@@ -102,6 +102,8 @@ export function QuestionEditor({ value, onChange, showRound }) {
         <select className="input" value={q.mode || 'mc'} onChange={(e) => set({ mode: e.target.value })}>
           <option value="mc">Multiple choice / open answer (host scores)</option>
           <option value="caption">🎤 Caption battle — players write & vote on phones</option>
+          <option value="oneword">💬 One-word battle — describe it in one word & vote</option>
+          <option value="impostor">🕵️ Find the Impostor — secret word, one clue each, vote the faker</option>
         </select>
       </div>
       {showRound && (

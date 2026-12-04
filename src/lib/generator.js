@@ -7,7 +7,7 @@ export const ROUNDS = {
   4: 'Two Truths & One Lie',
   5: 'Sukatan Showdown 📏 (Who’s the Tallest?)',
   6: 'Birthday Bash 🎂',
-  7: 'Caption It! 🎤',
+  7: 'Party Games 🎉 (Caption It · One Word · Impostor)',
   8: 'Halosoft Superlative Awards',
 };
 export const CATEGORIES = {
@@ -69,7 +69,7 @@ export function generateRounds({ icebreakers, lore, custom }, submissions) {
   const loreNames = lore.map((q) => q.answer);
   lore.filter((q) => q.enabled !== false).forEach((q) => out.push({
     ...q, id: uid(), round: 3, category: 'lore', type: 'mc',
-    options: q.mode === 'caption' ? [] : q.options?.length ? q.options : choicesFor(q.answer, [...loreNames, ...names]),
+    options: ['caption', 'oneword', 'impostor'].includes(q.mode) ? [] : q.options?.length ? q.options : choicesFor(q.answer, [...loreNames, ...names]),
   }));
 
   // Round 3 extras — "Whose answer is this?" from the Big 5 + bonus prompts
@@ -170,7 +170,7 @@ export function generateRounds({ icebreakers, lore, custom }, submissions) {
   // Custom questions & superlatives
   custom.filter((q) => q.enabled !== false).forEach((q) => out.push({
     ...q, id: uid(), round: q.round || (q.category === 'award' ? 8 : 3),
-    options: q.mode === 'caption' ? [] : q.options?.filter(Boolean).length ? q.options.filter(Boolean) : (q.category === 'award' ? choicesFor(q.answer, names) : []),
+    options: ['caption', 'oneword', 'impostor'].includes(q.mode) ? [] : q.options?.filter(Boolean).length ? q.options.filter(Boolean) : (q.category === 'award' ? choicesFor(q.answer, names) : []),
   }));
 
   return out.sort((a, b) => a.round - b.round);
