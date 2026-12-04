@@ -97,7 +97,7 @@ export default function HowToView({ nav }) {
             <Step n="1" title="Screen-share the Live Stage">Open <code className="text-teal-300">#stage</code>, go fullscreen (⛶), and share that window. Unmute for the sound effects.</Step>
             <Step n="2" title="Each question">Space = start the timer · “Clearer” = sharpen blurred photos and memes step by step · R = reveal (with confetti) · ← → = previous and next.</Step>
             <Step n="3" title="Award points">Use +100 / +200 / +Q / custom on the scoreboard. “−” undoes 100.</Step>
-            <Step n="4" title={<span className="flex items-center gap-2"><PenLine size={16} /> Caption battles</span>}>Open captions → wait for the counter → Start voting <Vote size={14} className="inline" /> → Show results. Points are added automatically, once.</Step>
+            <Step n="4" title={<span className="flex items-center gap-2"><PenLine size={16} /> Caption battles</span>}>Phones open for writing automatically when the prompt appears → wait for the counter → Start voting <Vote size={14} className="inline" /> → Show results. Points are added automatically, once.</Step>
             <Step n="5" title="Finale 🏁">The last reveal crowns the champion team. Download a backup after for the memories.</Step>
             <button className="btn-teal w-full" onClick={() => nav('stage')}><Tv size={18} /> Open Live Stage</button>
           </div>

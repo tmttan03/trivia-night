@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PenLine, Trophy, Vote, Users } from 'lucide-react';
 import { store, LIVE, addBots, botsWrite, botsVote, sessionUrl } from '../lib/storage.js';
 import { sfx } from '../lib/sound.js';
@@ -39,6 +39,18 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
   const team = (id) => config.teams.find((t) => t.id === id);
 
   const setPhase = (p) => { sfx.whoosh(); saveConfig({ ...config, stage: { ...config.stage, phase: p, battleQid: q.id } }); };
+
+  // Jackbox-style: as soon as the prompt is on screen, phones get it. No extra host click needed.
+  // A battle that was already scored (e.g. the host went back) reopens on its results instead.
+  const autoOpened = useRef(null);
+  useEffect(() => {
+    if (!config.stage?.started || autoOpened.current === q.id) return;
+    if (active && phase !== 'idle') { autoOpened.current = q.id; return; }
+    autoOpened.current = q.id;
+    const done = config.stage?.awarded?.[q.id];
+    if (done) saveConfig({ ...config, stage: { ...config.stage, phase: 'results', battleQid: q.id, revealed: true } });
+    else setPhase('write');
+  }, [q.id, active, phase, config.stage?.started]);
   const showResults = () => {
     const awarded = config.stage?.awarded || {};
     let next = config;
