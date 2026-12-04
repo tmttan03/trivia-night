@@ -2,7 +2,7 @@ import { uiConfirm } from '../lib/dialog.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Maximize, Pause, Play, RotateCcw, Sparkles, Timer, Volume2, VolumeX, ZoomIn, Crown } from 'lucide-react';
 import { CategoryBadge, Confetti } from '../components/ui.jsx';
-import CaptionBattle from '../components/CaptionBattle.jsx';
+import CaptionBattle, { JoinCard } from '../components/CaptionBattle.jsx';
 import { store, LIVE, resetGame } from '../lib/storage.js';
 import { addPoints, isIndividual, leaderboard } from '../lib/scoring.js';
 import ImpostorGame from '../components/ImpostorGame.jsx';
@@ -96,6 +96,31 @@ export default function StageView({ config, saveConfig }) {
   const ranked = leaderboard(config, players);
   const indiv = isIndividual(config);
   const medals = ['🥇', '🥈', '🥉'];
+
+  // LOBBY: the game only starts once players have joined
+  if (q && !stage.started) {
+    const startGame = () => {
+      sfx.chime();
+      saveConfig({ ...config, settings: { ...config.settings, submissionsOpen: false }, stage: { ...stage, started: true, index: 0, revealed: false, phase: 'idle' } });
+    };
+    return (
+      <div className="bg-stage min-h-[calc(100vh-64px)] p-6 flex flex-col items-center gap-6">
+        <h1 className="font-display text-5xl md:text-7xl neon-title text-center mt-4">{config.sessionName || 'Trivia Night'}</h1>
+        <p className="text-xl text-white/70">Scan the code or open the link to join on your phone 📱</p>
+        <JoinCard />
+        <div className="card p-6 w-full max-w-4xl">
+          <p className="font-display text-2xl text-center mb-4"><span className="text-neon">{players.length}</span> player{players.length === 1 ? '' : 's'} in the lobby</p>
+          {players.length === 0
+            ? <p className="text-center text-white/50 animate-pulse">Waiting for players to join…</p>
+            : <div className="flex flex-wrap justify-center gap-2">{players.map((p) => <span key={p.id} className="rounded-full bg-electric/30 border border-electric/50 px-4 py-2 text-lg animate-pop">{p.bot ? '🤖' : '🙋'} {p.name}</span>)}</div>}
+        </div>
+        <div className="flex flex-col items-center gap-2">
+          <button className="btn-gold text-2xl px-10 py-5" disabled={players.length === 0} onClick={startGame}>▶ Start the game</button>
+          <p className="text-sm text-white/50">{players.length === 0 ? 'At least 1 player must join before you can start.' : 'Starting locks submissions and shows question 1 on every phone.'}</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!q) return <div className="p-10 text-center text-white/60">No questions yet — open the Host Forge and click <b className="text-neon">Auto-Generate Rounds</b>.</div>;
   const pct = (left / duration) * 100;

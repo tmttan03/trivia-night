@@ -97,11 +97,14 @@ let sbPromise;
 const sb = () => (sbPromise ??= import('@supabase/supabase-js').then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_KEY)));
 const watchers = new Map(); // col -> Set<cb>
 const timers = {};
-let channel;
+let channelPromise;
+/** Database problems are broadcast so the app can show a clear banner instead of failing silently. */
+export const DB_ERROR_EVENT = 'trivia-db-error';
+const reportDbError = (msg) => { console.error('[supabase]', msg); window.dispatchEvent(new CustomEvent(DB_ERROR_EVENT, { detail: msg })); };
 async function fetchCol(col) {
   const c = await sb();
   const { data, error } = await c.from(T).select('id,data').eq('game_id', GAME_ID).eq('col', col);
-  if (error) { console.error('[supabase]', error.message); return null; }
+  if (error) { reportDbError(error.message); return null; }
   return data.map((r) => ({ ...r.data, id: r.id }));
 }
 function refresh(col) {
@@ -109,16 +112,25 @@ function refresh(col) {
   clearTimeout(timers[col]);
   timers[col] = setTimeout(async () => { const rows = await fetchCol(col); if (rows) watchers.get(col)?.forEach((cb) => cb(rows)); }, 120);
 }
-async function ensureChannel() {
-  if (channel) return;
+function ensureChannel() {
+  // One channel per page; the promise is cached synchronously so concurrent callers can't add callbacks after subscribe()
+  return (channelPromise ??= openChannel());
+}
+async function openChannel() {
   const c = await sb();
   const onChange = (p) => { const row = p.new && Object.keys(p.new).length ? p.new : p.old; if (row?.game_id === GAME_ID) refresh(row.col); else if (!row?.game_id) watchers.forEach((_, col) => refresh(col)); };
-  channel = c.channel(`trivia_${GAME_ID}`)
+  return c.channel(`trivia_${GAME_ID}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: T, filter: `game_id=eq.${GAME_ID}` }, onChange)
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: T }, onChange)
     .subscribe((status) => { if (status === 'SUBSCRIBED') watchers.forEach((_, col) => refresh(col)); });
 }
+let pollTimer;
+function startPolling() {
+  // Safety net if Realtime isn't enabled on the table: re-read watched collections every few seconds
+  pollTimer ??= setInterval(() => watchers.forEach((_, col) => refresh(col)), 4000);
+}
 function watch(col, cb) {
+  startPolling();
   if (!watchers.has(col)) watchers.set(col, new Set());
   watchers.get(col).add(cb);
   ensureChannel();
@@ -128,7 +140,7 @@ function watch(col, cb) {
 async function upsert(col, id, data) {
   const c = await sb();
   const { error } = await c.from(T).upsert({ game_id: GAME_ID, col, id, data, updated_at: new Date().toISOString() });
-  if (error) throw new Error(error.message);
+  if (error) { reportDbError(error.message); throw new Error(error.message); }
   refresh(col);
 }
 async function del(col, id) {
@@ -198,7 +210,7 @@ export async function botsVote(qid, players, entries, byPlayer) {
 /** Restart the show: back to question 1, scores to 0, live answers wiped. Optionally kick all phone players. */
 export async function resetGame(config, saveConfig, { players = false } = {}) {
   await Promise.all([store.clear(LIVE.captions), store.clear(LIVE.votes), players ? store.clear(LIVE.players) : null]);
-  await saveConfig({ ...config, scores: {}, teams: config.teams.map((t) => ({ ...t, score: 0 })), stage: { index: 0, revealed: false, phase: 'idle', awarded: {} } });
+  await saveConfig({ ...config, scores: {}, teams: config.teams.map((t) => ({ ...t, score: 0 })), stage: { index: 0, revealed: false, phase: 'idle', awarded: {}, started: false } });
 }
 
 /** Permanently delete a whole session (questions, submissions, photos, players, votes). */

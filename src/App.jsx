@@ -1,7 +1,7 @@
 import { uiConfirm } from './lib/dialog.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Gamepad2, HelpCircle, Mic2, Send, Settings2, Tv } from 'lucide-react';
-import { store, isShared, hasSession, GAME_ID, leaveSession } from './lib/storage.js';
+import { store, isShared, hasSession, GAME_ID, leaveSession, DB_ERROR_EVENT } from './lib/storage.js';
 import SessionView from './views/SessionView.jsx';
 import { DialogHost } from './lib/dialog.jsx';
 import { configFor, defaultConfig, PARTY_PACK, PH_LORE, PH_LORE_2, PH_LORE_3, PH_LORE_4, PH_LORE_5 } from './data/seed.js';
@@ -52,12 +52,8 @@ export default function App() {
     }
     if (missing.length) store.saveConfig({ ...remoteConfig, lore: [...(remoteConfig.lore || []), ...missing.flatMap((k) => packs[k])], packs: { ...remoteConfig.packs, ...Object.fromEntries(missing.map((k) => [k, true])) } });
   }, [remoteConfig]);
-  // The trivia night has started once the host opens the Live Stage: lock submissions
-  useEffect(() => {
-    if (view === 'stage' && remoteConfig && sessionStorage.getItem('host-ok') === '1' && remoteConfig.settings?.submissionsOpen !== false) {
-      store.saveConfig({ ...remoteConfig, settings: { ...remoteConfig.settings, submissionsOpen: false } });
-    }
-  }, [view, remoteConfig]);
+  const [dbError, setDbError] = useState('');
+  useEffect(() => { const h = (e) => setDbError(e.detail); window.addEventListener(DB_ERROR_EVENT, h); return () => window.removeEventListener(DB_ERROR_EVENT, h); }, []);
   const nav = (v) => { location.hash = v; setView(v); };
   const saveConfig = (c) => { setRemoteConfig(c); return store.saveConfig(c); };
 
@@ -82,8 +78,19 @@ export default function App() {
           <span title={isShared ? 'Shared storage connected' : 'Demo mode: LocalStorage only'} className={`self-center ml-2 w-2.5 h-2.5 rounded-full ${isShared ? 'bg-teal-400' : 'bg-neon'}`} />
         </nav>
       </header>
+      {dbError && (
+        <div className="bg-rose-700/90 text-white px-4 py-3 text-sm flex flex-wrap items-center gap-3">
+          <b>⚠️ Database problem:</b>
+          <span className="flex-1">{/trivia_docs|schema cache|does not exist/i.test(dbError)
+            ? 'The Supabase table isn’t set up yet. Host: open Supabase → SQL Editor, paste supabase.sql from the repo and click Run, then reload this page.'
+            : dbError}</span>
+          <button className="underline" onClick={() => location.reload()}>Reload</button>
+        </div>
+      )}
       <main>
-        {!hasSession ? <SessionView /> : remoteConfig === null && !new URLSearchParams(location.search).get('init') ? (
+        {!hasSession ? <SessionView /> : isShared && remoteConfig === undefined ? (
+          <div className="min-h-[60vh] grid place-items-center text-white/60">{dbError ? 'Can’t load the game. See the message above.' : 'Loading game…'}</div>
+        ) : remoteConfig === null && !new URLSearchParams(location.search).get('init') ? (
           <div className="min-h-[70vh] grid place-items-center p-6">
             <div className="card p-8 max-w-lg text-center space-y-4">
               <div className="text-6xl">🔌</div>

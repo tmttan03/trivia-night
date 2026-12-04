@@ -1,3 +1,4 @@
+import { uiConfirm } from '../lib/dialog.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Loader2, PenLine, Send, Smartphone, Vote } from 'lucide-react';
 import { store, uid, LIVE, currentQuestion, isShared, GAME_ID } from '../lib/storage.js';
@@ -63,7 +64,7 @@ export default function PlayView({ config }) {
       <div className="card p-3 flex items-center justify-between text-sm">
         <span>👋 <b>{me.name}</b>{!isIndividual(config) && team ? ` · ${team.emoji} ${team.name}` : ''}</span>
         {isIndividual(config) && <span className="font-display text-neon">⭐ {config.scores?.[me.id] || 0}</span>}
-        <button className="text-white/40 text-xs" onClick={() => { localStorage.removeItem(ME_KEY); setMe(null); }}>switch</button>
+        <button className="text-white/40 text-xs" onClick={async () => { if (await uiConfirm({ title: 'Leave the game?', message: 'You’ll need to join again, and your points stay with your old name.', okText: 'Leave', danger: true })) { localStorage.removeItem(ME_KEY); setMe(null); } }}>switch</button>
       </div>
 
       {imp && phase !== 'idle' ? (
@@ -108,13 +109,13 @@ export default function PlayView({ config }) {
         ) : (
           <div className="card p-8 text-center animate-pop"><div className="text-6xl mb-3">🚨</div><h3 className="font-display text-2xl neon-title">The impostor is revealed!</h3><p className="text-white/60 mt-2">Look at the big screen.</p></div>
         )
-      ) : q && !isBattle && !imp && q.options?.length > 0 && !['caption', 'oneword', 'impostor'].includes(q.mode) ? (
+      ) : config.stage?.started && q && !isBattle && !imp && q.options?.length > 0 && !['caption', 'oneword', 'impostor'].includes(q.mode) ? (
         <McAnswer q={q} me={me} votes={votes} revealed={!!config.stage?.revealed} />
       ) : !isBattle || phase === 'idle' ? (
         <div className="card p-8 text-center animate-pop">
-          <div className="text-6xl mb-3 animate-bounce">👀</div>
-          <h3 className="font-display text-2xl text-neon">Eyes on the big screen!</h3>
-          <p className="text-white/60 mt-2">Your phone lights up when it’s time to write a caption or vote.</p>
+          <div className="text-6xl mb-3 animate-bounce">{config.stage?.started ? '👀' : '✅'}</div>
+          <h3 className="font-display text-2xl text-neon">{config.stage?.started ? 'Eyes on the big screen!' : 'You’re in the lobby!'}</h3>
+          <p className="text-white/60 mt-2">{config.stage?.started ? 'Your phone lights up when there’s something to answer, write or vote on.' : 'Hang tight. The game starts when the host hits Start. 🎉'}</p>
         </div>
       ) : phase === 'write' ? (
         <div className="card p-5 space-y-3 animate-pop">
