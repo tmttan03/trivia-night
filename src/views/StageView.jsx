@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Maximize, Pause, Play, RotateCcw, Sparkles, Timer, Volume2, VolumeX, ZoomIn, Crown } from 'lucide-react';
 import { CategoryBadge, Confetti } from '../components/ui.jsx';
 import CaptionBattle from '../components/CaptionBattle.jsx';
-import { store, LIVE } from '../lib/storage.js';
+import { store, LIVE, resetGame } from '../lib/storage.js';
 import ImpostorGame from '../components/ImpostorGame.jsx';
 import { ROUNDS, instructionFor } from '../lib/generator.js';
 import { sfx, setMuted } from '../lib/sound.js';
@@ -219,6 +219,7 @@ export default function StageView({ config, saveConfig }) {
           <div className="ml-auto flex gap-1">
             <button className="btn-ghost p-2" onClick={() => setMute(!muted)}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>
             <button className="btn-ghost p-2" onClick={fullscreen}><Maximize size={16} /></button>
+            <button className="btn-ghost px-3 py-2 text-xs" title="Restart the game from question 1" onClick={async () => { if (confirm('Restart the game? Scores go to 0, back to question 1, phone answers cleared. Players stay joined.')) await resetGame(config, saveConfig); }}><RotateCcw size={14} /> Restart</button>
           </div>
           <p className="w-full text-[11px] text-white/30">Keys: ← → navigate · Space start/pause timer · R reveal</p>
         </div>

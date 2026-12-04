@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { KeyRound, Loader2, Plus, Sparkles } from 'lucide-react';
-import { openSession, newCode, mySessions, rememberSession, sessionExists, HOST_PIN, isShared } from '../lib/storage.js';
+import { openSession, newCode, mySessions, rememberSession, sessionExists, deleteSession, HOST_PIN, isShared } from '../lib/storage.js';
 
 export default function SessionView() {
   const [code, setCode] = useState('');
@@ -10,7 +10,7 @@ export default function SessionView() {
   const [name, setName] = useState('');
   const [template, setTemplate] = useState('halosoft');
   const [pin, setPin] = useState('');
-  const mine = mySessions();
+  const [mine, setMine] = useState(mySessions);
 
   const join = async (e) => {
     e.preventDefault(); setErr('');
@@ -55,9 +55,15 @@ export default function SessionView() {
                   <p className="label">My sessions on this device</p>
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     {mine.map((s) => (
-                      <button key={s.code} onClick={() => openSession(s.code)} className="w-full btn-ghost justify-between text-sm">
-                        <span>{s.name}</span><span className="font-mono text-neon">{s.code}</span>
-                      </button>
+                      <div key={s.code} className="flex gap-2">
+                        <button onClick={() => openSession(s.code)} className="flex-1 btn-ghost justify-between text-sm">
+                          <span>{s.name}</span><span className="font-mono text-neon">{s.code}</span>
+                        </button>
+                        <button title="Delete session" className="btn-ghost px-3 text-rose-300" onClick={async () => {
+                          if (prompt(`Host PIN to permanently delete “${s.name}” (${s.code}) and all its data:`) !== HOST_PIN) return;
+                          try { await deleteSession(s.code); setMine(mySessions()); } catch (e) { alert(`Could not delete: ${e.message}`); }
+                        }}>🗑️</button>
+                      </div>
                     ))}
                   </div>
                 </div>

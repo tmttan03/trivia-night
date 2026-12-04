@@ -79,6 +79,7 @@ const local = {
     window.addEventListener('storage', onStorage);
     return () => { listeners.delete(fire); window.removeEventListener('storage', onStorage); };
   },
+  async clear(col) { write(`${GAME_ID}:${col}`, []); },
   async remove(col, id) { const key = `${GAME_ID}:${col}`; write(key, read(key, []).filter((d) => d.id !== id)); },
   async put(col, doc) {
     const key = `${GAME_ID}:${col}`;
@@ -154,6 +155,7 @@ const supabase = {
   saveConfig: (config) => upsert('config', 'main', config),
   subscribeList: (col, cb) => watch(col, cb),
   remove: (col, id) => del(col, id),
+  async clear(col) { const c = await sb(); await c.from(T).delete().eq('game_id', GAME_ID).eq('col', col); refresh(col); },
   put: (col, doc) => upsert(col, doc.id, doc),
 };
 
@@ -191,4 +193,24 @@ export async function botsVote(qid, players, entries, byPlayer) {
     const pick = opts[Math.floor(Math.random() * opts.length)];
     return store.put(LIVE.votes, { id: `${qid}_${b.id}`, qid, playerId: b.id, captionId: byPlayer ? pick.playerId : pick.id });
   }));
+}
+
+/** Restart the show: back to question 1, scores to 0, live answers wiped. Optionally kick all phone players. */
+export async function resetGame(config, saveConfig, { players = false } = {}) {
+  await Promise.all([store.clear(LIVE.captions), store.clear(LIVE.votes), players ? store.clear(LIVE.players) : null]);
+  await saveConfig({ ...config, teams: config.teams.map((t) => ({ ...t, score: 0 })), stage: { index: 0, revealed: false, phase: 'idle', awarded: {} } });
+}
+
+/** Permanently delete a whole session (questions, submissions, photos, players, votes). */
+export async function deleteSession(code) {
+  const c = cleanCode(code);
+  if (isShared) {
+    const client = await sb();
+    const { error } = await client.from(T).delete().eq('game_id', c);
+    if (error) throw new Error(error.message);
+  } else {
+    Object.keys(localStorage).filter((k) => k.startsWith(`${c}:`)).forEach((k) => localStorage.removeItem(k));
+  }
+  localStorage.setItem('trivia-my-sessions', JSON.stringify(mySessions().filter((x) => x.code !== c)));
+  if (localStorage.getItem(SESSION_KEY) === c) localStorage.removeItem(SESSION_KEY);
 }

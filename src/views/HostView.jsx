@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Pencil, Plus, Trash2, Upload
 import { CategoryBadge, Modal, QuestionEditor } from '../components/ui.jsx';
 import { generateRounds, generateQuickShow, estimateSeconds, ROUNDS } from '../lib/generator.js';
 import { compressImage } from '../lib/image.js';
-import { store, uid, isShared, addBots, removeBots, sessionUrl, GAME_ID, leaveSession } from '../lib/storage.js';
+import { store, uid, isShared, addBots, removeBots, resetGame, deleteSession, sessionUrl, GAME_ID, leaveSession } from '../lib/storage.js';
 import { DEMO_TEAMMATES } from '../data/seed.js';
 import { defaultConfig } from '../data/seed.js';
 import { playUrl, qrSrc } from '../components/CaptionBattle.jsx';
@@ -200,6 +200,30 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
               <div className="flex gap-2">{[15, 30, 45].map((s) => <button key={s} className={`btn ${config.settings.timer === s ? 'bg-neon text-black' : 'bg-white/5'}`} onClick={() => saveConfig({ ...config, settings: { ...config.settings, timer: s } })}>{s}s</button>)}</div>
             </div>
           </section>
+          <section className="card p-5 space-y-3 md:col-span-2 border-rose-500/40">
+            <h3 className="font-display text-lg text-rose-300">🔄 Reset the Game</h3>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <button className="btn-gold flex-col py-4" onClick={async () => { if (!confirm('Restart the show?\n\n• Back to question 1\n• All team scores → 0\n• Phone answers, captions & votes cleared\n\nPlayers stay joined. Questions and submissions are kept.')) return; await resetGame(config, saveConfig); toast('🔄 Game restarted from question 1'); }}>
+                <span className="text-lg">🔄 Restart game</span><span className="text-xs font-normal">Scores 0 · back to Q1 · players stay</span>
+              </button>
+              <button className="btn-danger flex-col py-4" onClick={async () => { if (!confirm('Restart AND remove all joined players?\nEveryone will need to open the Play link and join again.')) return; await resetGame(config, saveConfig, { players: true }); toast('🧹 Game restarted, all players removed'); }}>
+                <span className="text-lg">🧹 Restart + kick players</span><span className="text-xs font-normal">Fresh start for a new group</span>
+              </button>
+              <button className="btn-ghost flex-col py-4" onClick={() => { if (!confirm('Reset scores only (keep the current question)?')) return; saveConfig({ ...config, teams: config.teams.map((t) => ({ ...t, score: 0 })) }); toast('Scores reset to 0'); }}>
+                <span className="text-lg">0️⃣ Reset scores only</span><span className="text-xs font-normal">Keep the current question</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3">
+              <p className="text-sm flex-1">🗑️ <b>Delete this session ({GAME_ID})</b>: removes everything (questions, submissions, photos, memes, players, scores). Can’t be undone.</p>
+              <button className="btn-danger" onClick={async () => {
+                const typed = prompt(`This permanently deletes session ${GAME_ID} and all its data.\nDownload a backup first if you want to keep anything.\n\nType the code ${GAME_ID} to confirm:`);
+                if ((typed || '').trim().toUpperCase() !== GAME_ID) return toast('Delete cancelled');
+                try { await deleteSession(GAME_ID); location.href = location.pathname; } catch (e) { alert(`Could not delete: ${e.message}`); }
+              }}><Trash2 size={16} /> Delete session</button>
+            </div>
+            <p className="text-xs text-white/50">Need new questions too? Click <b>Quick Show</b> or <b>Full Game</b> at the top to rebuild the lineup. To wipe everything for a different group, create a new session instead.</p>
+          </section>
+
           <section className="card p-5 space-y-3 md:col-span-2">
             <h3 className="font-display text-lg text-teal-300">🔗 Share Links · session <span className="text-neon">{GAME_ID}</span></h3>
             <p className="text-xs text-white/50">Everyone can also open the site and type the code <b className="text-neon">{GAME_ID}</b>. <button className="underline" onClick={leaveSession}>Switch / create another session</button></p>
