@@ -35,13 +35,37 @@ export default function SubmitView({ count, subs = [], config }) {
     if (id) { rememberMine(id); setMineList(myIds()); }
   }, []);
   const mySubs = subs.filter((s) => mineList.includes(s.id));
-  const startEdit = (s) => { setF({ ...empty, ...s, memes: s.memes || [] }); setEditId(s.id); setDone(false); window.scrollTo(0, 0); };
+  const startEdit = (s) => { setFieldErr({}); setErr(''); setF({ ...empty, ...s, memes: s.memes || [] }); setEditId(s.id); setDone(false); window.scrollTo(0, 0); };
   const [busy, setBusy] = useState(false);
   const [imgInfo, setImgInfo] = useState('');
   const [done, setDone] = useState(false);
   const [err, setErr] = useState('');
   const fileRef = useRef();
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const [fieldErr, setFieldErr] = useState({});
+  // Functional update: fast typing across fields never overwrites another field with a stale copy
+  const set = (k) => (e) => {
+    const v = e.target.value;
+    setF((p) => ({ ...p, [k]: v }));
+    if (fieldErr[k]) setFieldErr((fe) => { const n = { ...fe }; delete n[k]; return n; });
+  };
+  const bad = (k) => (fieldErr[k] ? ' !border-rose-500 ring-2 ring-rose-500/40' : '');
+  const Err = ({ k }) => (fieldErr[k] ? <p className="text-rose-400 text-xs mt-1">⚠️ {fieldErr[k]}</p> : null);
+
+  const validate = () => {
+    const e = {};
+    const t = (k) => (f[k] || '').trim();
+    if (!t('fullName')) e.fullName = 'Please enter your full name.';
+    if (!t('nickname')) e.nickname = 'Please enter a nickname (this shows in the game).';
+    if (t('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t('email'))) e.email = 'That doesn’t look like an email address.';
+    if (t('heightCm')) { const h = Number(f.heightCm); if (!(h >= 100 && h <= 230)) e.heightCm = 'Height should be between 100 and 230 cm.'; }
+    if (f.birthdate) { const d = new Date(f.birthdate); if (Number.isNaN(+d) || d > new Date() || d.getFullYear() < 1930) e.birthdate = 'Please pick a real birthday.'; }
+    REQUIRED.forEach(([k]) => { if (!t(k)) e[k] = 'This one is required.'; else if (t(k).length < 3) e[k] = 'A little more detail, please!'; });
+    if (t('ownQ') && !t('ownA')) e.ownA = 'Add the correct answer to your question.';
+    if (!t('ownQ') && (t('ownA') || t('ownW1') || t('ownW2') || t('ownW3'))) e.ownQ = 'Write the question too, or clear the answers.';
+    if (t('ownQ') && [f.ownW1, f.ownW2, f.ownW3].some((w) => (w || '').trim() && (w || '').trim().toLowerCase() === t('ownA').toLowerCase())) e.ownW1 = 'A wrong choice can’t be the same as the correct answer.';
+    return e;
+  };
+  const FIELD_ORDER = ['fullName', 'nickname', 'email', 'heightCm', 'birthdate', 'weird', 'memory', 'fact', 'lie', 'coffee', 'ownQ', 'ownA', 'ownW1'];
 
   const onMemes = async (e) => {
     const files = [...(e.target.files || [])].slice(0, 3 - f.memes.length);
@@ -65,15 +89,22 @@ export default function SubmitView({ count, subs = [], config }) {
   const submit = async (e) => {
     e.preventDefault();
     setErr('');
-    if (!f.fullName.trim() || !f.nickname.trim()) return setErr('Name and nickname are required.');
-    const missing = REQUIRED.filter(([k]) => !f[k]?.trim()).map(([, l]) => l.replace(/^\S+\s/, ''));
-    if (missing.length) return setErr(`Please answer the required questions: ${missing.join(' · ')}`);
-    if (f.ownQ.trim() && !f.ownA.trim()) return setErr('Your own trivia question needs a correct answer.');
+    const e2 = validate();
+    setFieldErr(e2);
+    const keys = FIELD_ORDER.filter((k) => e2[k]);
+    if (keys.length) {
+      setErr(`Please fix ${keys.length} field${keys.length === 1 ? '' : 's'} highlighted in red.`);
+      const el = document.querySelector(`[data-field="${keys[0]}"]`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => el?.focus(), 350);
+      return;
+    }
     setBusy(true);
     try {
       const id = editId || uid();
       const prev = subs.find((s) => s.id === id);
-      await store.saveSubmission({ ...f, id, createdAt: prev?.createdAt || Date.now(), updatedAt: Date.now() });
+      const clean = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));
+      await store.saveSubmission({ ...clean, id, createdAt: prev?.createdAt || Date.now(), updatedAt: Date.now() });
       rememberMine(id); setMineList(myIds()); setSavedId(id);
       setDone(true); setF(empty); setEditId(null); setImgInfo('');
     } catch (ex) { setErr(ex.message || 'Save failed.'); }
@@ -119,7 +150,7 @@ export default function SubmitView({ count, subs = [], config }) {
   }
 
   return (
-    <form onSubmit={submit} className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 py-6 lg:py-10">
+    <form noValidate onSubmit={submit} className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 py-6 lg:py-10">
       <div className="grid lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* LEFT COLUMN — sticky on desktop */}
         <div className="lg:col-span-5 xl:col-span-4 space-y-5 lg:sticky lg:top-24">
@@ -151,16 +182,16 @@ export default function SubmitView({ count, subs = [], config }) {
       </div>
 
       <div className="card p-5 space-y-3">
-        <div><label className="label">Full name *</label><input className="input" value={f.fullName} onChange={set('fullName')} placeholder="Juan Dela Cruz" /></div>
+        <div><label className="label">Full name *</label><input data-field="fullName" className={`input${bad('fullName')}`} value={f.fullName} onChange={set('fullName')} placeholder="Juan Dela Cruz" /><Err k="fullName" /></div>
         <div className="grid grid-cols-2 gap-3">
-          <div><label className="label">Nickname / Display *</label><input className="input" value={f.nickname} onChange={set('nickname')} placeholder="Juanito" /></div>
+          <div><label className="label">Nickname / Display *</label><input data-field="nickname" className={`input${bad('nickname')}`} value={f.nickname} onChange={set('nickname')} placeholder="Juanito" /><Err k="nickname" /></div>
           <div><label className="label">Team / Department</label><input className="input" value={f.team} onChange={set('team')} placeholder="Backend" /></div>
         </div>
-        <div><label className="label">📧 Email (optional): to keep your edit link</label><input type="email" className="input" value={f.email} onChange={set('email')} placeholder="you@halosoft.com" /></div>
-        <div><label className="label">📏 Height (cm) — for the “Who’s the Tallest?” round</label><input type="number" min="100" max="230" className="input" value={f.heightCm} onChange={set('heightCm')} placeholder="e.g. 168  (5'6&quot; ≈ 168 cm)" /></div>
-        <div><label className="label">🎂 Birthday (optional)</label><input type="date" className="input" value={f.birthdate} onChange={set('birthdate')} />
+        <div><label className="label">📧 Email (optional): to keep your edit link</label><input type="email" data-field="email" className={`input${bad('email')}`} value={f.email} onChange={set('email')} placeholder="you@halosoft.com" /><Err k="email" /></div>
+        <div><label className="label">📏 Height (cm) — for the “Who’s the Tallest?” round</label><input type="number" min="100" max="230" data-field="heightCm" className={`input${bad('heightCm')}`} value={f.heightCm} onChange={set('heightCm')} placeholder="e.g. 168  (5'6&quot; ≈ 168 cm)" /><Err k="heightCm" /></div>
+        <div><label className="label">🎂 Birthday (optional)</label><input type="date" data-field="birthdate" className={`input${bad('birthdate')}`} value={f.birthdate} onChange={set('birthdate')} /><Err k="birthdate" />
           <label className="flex items-start gap-2 mt-2 text-sm text-white/70 cursor-pointer">
-            <input type="checkbox" className="mt-1 accent-yellow-400" checked={f.shareAge} onChange={(e) => setF({ ...f, shareAge: e.target.checked })} />
+            <input type="checkbox" className="mt-1 accent-yellow-400" checked={f.shareAge} onChange={(e) => setF((p) => ({ ...p, shareAge: e.target.checked }))} />
             <span>It’s okay to use my <b>age</b> in a “Guess the Age” question. <span className="text-white/40">(Unchecked = only your birthday month/day is used.)</span></span>
           </label></div>
       </div>
@@ -187,7 +218,7 @@ export default function SubmitView({ count, subs = [], config }) {
         <h3 className="font-display text-lg text-neon">The Big 5 <span className="text-xs text-white/50 font-body">· required</span></h3>
         {REQUIRED.map(([k, label, ph], i) => (
           <div key={k}><label className="label normal-case text-sm tracking-normal">{i + 1}. {label} <span className="text-rose-400">*</span></label>
-            <textarea className="input min-h-[64px]" value={f[k]} onChange={set(k)} placeholder={ph} /></div>
+            <textarea data-field={k} className={`input min-h-[64px]${bad(k)}`} value={f[k]} onChange={set(k)} placeholder={ph} /><Err k={k} /></div>
         ))}
       </div>
 
@@ -199,11 +230,12 @@ export default function SubmitView({ count, subs = [], config }) {
         ))}
         <div className="rounded-xl border border-electric/40 bg-electric/10 p-4 space-y-2">
           <label className="label normal-case text-sm tracking-normal">10. 🧠 Write your OWN trivia question about yourself!</label>
-          <input className="input" value={f.ownQ} onChange={set('ownQ')} placeholder="e.g. What was my first ever programming language?" />
-          <input className="input border-teal-400/50" value={f.ownA} onChange={set('ownA')} placeholder="✔ Correct answer (e.g. Visual Basic)" />
+          <input data-field="ownQ" className={`input${bad('ownQ')}`} value={f.ownQ} onChange={set('ownQ')} placeholder="e.g. What was my first ever programming language?" /><Err k="ownQ" />
+          <input data-field="ownA" className={`input border-teal-400/50${bad('ownA')}`} value={f.ownA} onChange={set('ownA')} placeholder="✔ Correct answer (e.g. Visual Basic)" /><Err k="ownA" />
           <div className="grid grid-cols-3 gap-2">
-            {['ownW1', 'ownW2', 'ownW3'].map((k, i) => <input key={k} className="input" value={f[k]} onChange={set(k)} placeholder={`✘ Wrong ${i + 1}`} />)}
+            {['ownW1', 'ownW2', 'ownW3'].map((k, i) => <input key={k} data-field={k} className={`input${bad(k)}`} value={f[k]} onChange={set(k)} placeholder={`✘ Wrong ${i + 1}`} />)}
           </div>
+          <Err k="ownW1" />
           <p className="text-xs text-white/40">Add 3 wrong choices for multiple choice, or leave them blank for an open-answer question.</p>
         </div>
       </div>
@@ -242,7 +274,7 @@ export default function SubmitView({ count, subs = [], config }) {
       </div>
 
       <div className="lg:sticky lg:bottom-4 z-10 card p-4 border-neon/40 shadow-2xl shadow-black/60 space-y-2">
-      {err && <p className="text-rose-400 text-sm text-center">{err}</p>}
+      {err && <p role="alert" className="rounded-xl bg-rose-600/20 border border-rose-500 text-rose-200 font-bold text-sm text-center px-3 py-2 animate-pop">⚠️ {err}</p>}
       <button className="btn-gold w-full text-lg py-3" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Send size={18} />} {editId ? 'Save my changes' : 'Send my secrets'}</button>
       </div>
       <div className="text-center">
