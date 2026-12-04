@@ -2,13 +2,10 @@
  * Storage adapter
  * ───────────────
  * Two backends with the same API:
- *   • Firebase Firestore (shared, real-time) — enabled when VITE_FIREBASE_* keys are set
- *     in `.env.local` (see `.env.example` at the project root).
- *   • LocalStorage (demo) — works out of the box; syncs across tabs of the same browser.
- *
- * Data layout (Firestore):
- *   games/{GAME_ID}                      → { config: {...} }   (teams, question bank, rounds, settings)
- *   games/{GAME_ID}/submissions/{id}     → one teammate entry (includes compressed base64 photo)
+ *   • Supabase (shared, real-time): enabled when the Supabase URL + anon key are set
+ *     (VITE_SUPABASE_* in .env.local, or NEXT_PUBLIC_SUPABASE_* from Vercel's Supabase integration).
+ *   • LocalStorage (demo): works out of the box, but only inside one browser.
+ * Data layout: table trivia_docs(game_id, col, id, data jsonb); col = config | submissions | players | captions | votes.
  */
 const env = import.meta.env;
 /* ---------------- Sessions ----------------
@@ -38,19 +35,15 @@ export const mySessions = () => { try { return JSON.parse(localStorage.getItem('
 export const rememberSession = (s) => localStorage.setItem('trivia-my-sessions', JSON.stringify([s, ...mySessions().filter((x) => x.code !== s.code)].slice(0, 20)));
 export async function sessionExists(code) {
   if (!isSharedCfg()) return localStorage.getItem(`${cleanCode(code)}:config`) !== null;
-  const { fs, db } = await fb();
-  return (await fs.getDoc(fs.doc(db, 'games', cleanCode(code)))).exists();
+  const c = await sb();
+  const { count } = await c.from(T).select('id', { count: 'exact', head: true }).eq('game_id', cleanCode(code)).eq('col', 'config');
+  return (count || 0) > 0;
 }
 export const HOST_PIN = env.VITE_HOST_PIN || '1234';
-const firebaseConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: env.VITE_FIREBASE_APP_ID,
-};
-export const isShared = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+// Supabase keys: VITE_* (manual) or NEXT_PUBLIC_* (added automatically by Vercel's Supabase integration)
+const SUPABASE_URL = env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_KEY = env.VITE_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+export const isShared = Boolean(SUPABASE_URL && SUPABASE_KEY);
 function isSharedCfg() { return isShared; }
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -73,7 +66,7 @@ const local = {
     const subs = read(LS_SUBS, []);
     const i = subs.findIndex((s) => s.id === entry.id);
     if (i >= 0) subs[i] = entry; else subs.push(entry);
-    try { write(LS_SUBS, subs); } catch (e) { throw new Error('Browser storage is full — delete some entries or connect Firebase.'); }
+    try { write(LS_SUBS, subs); } catch (e) { throw new Error('Browser storage is full — delete some entries or connect Supabase.'); }
   },
   async deleteSubmission(id) { write(LS_SUBS, read(LS_SUBS, []).filter((s) => s.id !== id)); },
   async replaceSubmissions(list) { write(LS_SUBS, list); },
@@ -94,48 +87,77 @@ const local = {
   },
 };
 
-/* ---------------- Firebase backend (lazy-loaded) ---------------- */
-let fbPromise;
-const fb = () => (fbPromise ??= (async () => {
-  const { initializeApp } = await import('firebase/app');
-  const fs = await import('firebase/firestore');
-  const app = initializeApp(firebaseConfig);
-  const db = fs.getFirestore(app);
-  return { fs, db, gameRef: fs.doc(db, 'games', GAME_ID), subsCol: fs.collection(db, 'games', GAME_ID, 'submissions') };
-})());
+/* ---------------- Supabase backend (lazy-loaded) ----------------
+ * One table, `trivia_docs` (see supabase.sql): every row is a JSON document keyed by
+ * (game_id, col, id). Realtime pushes changes; we refetch the affected collection.
+ */
+const T = 'trivia_docs';
+let sbPromise;
+const sb = () => (sbPromise ??= import('@supabase/supabase-js').then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_KEY)));
+const watchers = new Map(); // col -> Set<cb>
+const timers = {};
+let channel;
+async function fetchCol(col) {
+  const c = await sb();
+  const { data, error } = await c.from(T).select('id,data').eq('game_id', GAME_ID).eq('col', col);
+  if (error) { console.error('[supabase]', error.message); return null; }
+  return data.map((r) => ({ ...r.data, id: r.id }));
+}
+function refresh(col) {
+  if (!watchers.has(col)) return;
+  clearTimeout(timers[col]);
+  timers[col] = setTimeout(async () => { const rows = await fetchCol(col); if (rows) watchers.get(col)?.forEach((cb) => cb(rows)); }, 120);
+}
+async function ensureChannel() {
+  if (channel) return;
+  const c = await sb();
+  const onChange = (p) => { const row = p.new && Object.keys(p.new).length ? p.new : p.old; if (row?.game_id === GAME_ID) refresh(row.col); else if (!row?.game_id) watchers.forEach((_, col) => refresh(col)); };
+  channel = c.channel(`trivia_${GAME_ID}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: T, filter: `game_id=eq.${GAME_ID}` }, onChange)
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: T }, onChange)
+    .subscribe((status) => { if (status === 'SUBSCRIBED') watchers.forEach((_, col) => refresh(col)); });
+}
+function watch(col, cb) {
+  if (!watchers.has(col)) watchers.set(col, new Set());
+  watchers.get(col).add(cb);
+  ensureChannel();
+  fetchCol(col).then((rows) => rows && cb(rows));
+  return () => watchers.get(col)?.delete(cb);
+}
+async function upsert(col, id, data) {
+  const c = await sb();
+  const { error } = await c.from(T).upsert({ game_id: GAME_ID, col, id, data, updated_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+  refresh(col);
+}
+async function del(col, id) {
+  const c = await sb();
+  const { error } = await c.from(T).delete().eq('game_id', GAME_ID).eq('col', col).eq('id', id);
+  if (error) throw new Error(error.message);
+  refresh(col);
+}
 
-const firebase = {
+const supabase = {
   subscribe(onSubs, onConfig) {
-    let unsubs = [];
-    let cancelled = false;
-    fb().then(({ fs, gameRef, subsCol }) => {
-      if (cancelled) return;
-      unsubs.push(fs.onSnapshot(subsCol, (snap) => onSubs(snap.docs.map((d) => ({ ...d.data(), id: d.id })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)))));
-      unsubs.push(fs.onSnapshot(gameRef, (snap) => onConfig(snap.exists() ? snap.data().config : null)));
-    });
-    return () => { cancelled = true; unsubs.forEach((u) => u()); };
+    const a = watch('submissions', (rows) => onSubs(rows.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0))));
+    const b = watch('config', (rows) => { if (!rows.length) return onConfig(null); const { id, ...cfg } = rows[0]; onConfig(cfg); });
+    return () => { a(); b(); };
   },
-  async saveSubmission(entry) { const { fs, db } = await fb(); await fs.setDoc(fs.doc(db, 'games', GAME_ID, 'submissions', entry.id), entry); },
-  async deleteSubmission(id) { const { fs, db } = await fb(); await fs.deleteDoc(fs.doc(db, 'games', GAME_ID, 'submissions', id)); },
+  saveSubmission: (entry) => upsert('submissions', entry.id, entry),
+  deleteSubmission: (id) => del('submissions', id),
   async replaceSubmissions(list) {
-    const { fs, db, subsCol } = await fb();
-    const existing = await fs.getDocs(subsCol);
-    const batch = fs.writeBatch(db);
-    existing.forEach((d) => batch.delete(d.ref));
-    list.forEach((s) => batch.set(fs.doc(db, 'games', GAME_ID, 'submissions', s.id), s));
-    await batch.commit();
+    const c = await sb();
+    await c.from(T).delete().eq('game_id', GAME_ID).eq('col', 'submissions');
+    for (const s of list) await upsert('submissions', s.id, s);
+    refresh('submissions');
   },
-  async saveConfig(config) { const { fs, gameRef } = await fb(); await fs.setDoc(gameRef, { config }); },
-  subscribeList(col, cb) {
-    let un = () => {}; let cancelled = false;
-    fb().then(({ fs, db }) => { if (!cancelled) un = fs.onSnapshot(fs.collection(db, 'games', GAME_ID, col), (snap) => cb(snap.docs.map((d) => ({ ...d.data(), id: d.id })))); });
-    return () => { cancelled = true; un(); };
-  },
-  async remove(col, id) { const { fs, db } = await fb(); await fs.deleteDoc(fs.doc(db, 'games', GAME_ID, col, id)); },
-  async put(col, doc) { const { fs, db } = await fb(); await fs.setDoc(fs.doc(db, 'games', GAME_ID, col, doc.id), doc); },
+  saveConfig: (config) => upsert('config', 'main', config),
+  subscribeList: (col, cb) => watch(col, cb),
+  remove: (col, id) => del(col, id),
+  put: (col, doc) => upsert(col, doc.id, doc),
 };
 
-export const store = isShared ? firebase : local;
+export const store = isShared ? supabase : local;
 
 /** Live phone-play collections */
 export const LIVE = { players: 'players', captions: 'captions', votes: 'votes' };

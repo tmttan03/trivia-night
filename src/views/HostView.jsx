@@ -93,7 +93,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h2 className="font-display text-3xl neon-title">Host Question Forge</h2>
-          <p className="text-xs text-white/50">Storage: {isShared ? '🟢 Shared (Firebase)' : '🟡 Demo mode (this browser only)'} · {subs.length} submissions · {config.rounds.length} questions ready{config.rounds.length ? ` · ~${Math.round(config.rounds.filter((q) => q.enabled !== false).reduce((t, q) => t + estimateSeconds(q), 0) / 60)} min` : ''}</p>
+          <p className="text-xs text-white/50">Storage: {isShared ? '🟢 Shared (Supabase)' : '🟡 Demo mode (this browser only)'} · {subs.length} submissions · {config.rounds.length} questions ready{config.rounds.length ? ` · ~${Math.round(config.rounds.filter((q) => q.enabled !== false).reduce((t, q) => t + estimateSeconds(q), 0) / 60)} min` : ''}</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <button className="btn-ghost" title="Load 10 demo teammates + 8 bot phone players" onClick={async () => {
@@ -203,7 +203,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
           <section className="card p-5 space-y-3 md:col-span-2">
             <h3 className="font-display text-lg text-teal-300">🔗 Share Links · session <span className="text-neon">{GAME_ID}</span></h3>
             <p className="text-xs text-white/50">Everyone can also open the site and type the code <b className="text-neon">{GAME_ID}</b>. <button className="underline" onClick={leaveSession}>Switch / create another session</button></p>
-            {!isShared && <p className="text-xs text-neon">⚠️ Demo mode: links only work on this device. Connect Firebase (see README) so phones can submit and vote.</p>}
+            {!isShared && <p className="text-xs text-neon">⚠️ Demo mode: links only work on this device. Connect Supabase (see README) so phones can submit and vote.</p>}
             {[['📝 Submit secrets (before the event)', sessionUrl('submit')], ['🎮 Play / vote (during the event)', playUrl()]].map(([l, u]) => (
               <div key={u} className="flex items-center gap-3 flex-wrap">
                 <img src={qrSrc(u, 120)} alt="" className="w-20 h-20 rounded bg-white p-1" />

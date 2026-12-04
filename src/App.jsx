@@ -81,7 +81,7 @@ export default function App() {
               <h2 className="font-display text-3xl text-neon">Can’t find session {GAME_ID}</h2>
               {isShared
                 ? <p className="text-white/70">This code doesn’t exist. Double-check it with your host.</p>
-                : <p className="text-white/70">The app is in <b className="text-neon">demo mode</b>: games only live inside the browser that created them, so other phones, browsers and profiles can’t see this one. The host needs to connect Firebase (see README) for everyone to play together.</p>}
+                : <p className="text-white/70">The app is in <b className="text-neon">demo mode</b>: games only live inside the browser that created them, so other phones, browsers and profiles can’t see this one. The host needs to connect Supabase (see README) for everyone to play together.</p>}
               <button className="btn-ghost" onClick={leaveSession}>Enter a different code</button>
             </div>
           </div>

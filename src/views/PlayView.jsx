@@ -46,7 +46,7 @@ export default function PlayView({ config }) {
     <div className="max-w-sm mx-auto p-6 space-y-4 animate-pop">
       <div className="text-center"><Smartphone className="mx-auto text-neon mb-2" size={44} /><h2 className="font-display text-3xl neon-title">Join the Game</h2>
         <p className="text-white/60 text-sm">Pick your name and team. You’ll write and vote from here!</p></div>
-      {!isShared && <p className="text-xs text-neon bg-neon/10 rounded-xl p-3">Demo mode: phone play only works between tabs on this device until the host connects Firebase.</p>}
+      {!isShared && <p className="text-xs text-neon bg-neon/10 rounded-xl p-3">Demo mode: phone play only works between tabs on this device until the host connects Supabase.</p>}
       <div><label className="label">Your name</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Migs" /></div>
       <div><label className="label">Your team</label>
         <div className="grid grid-cols-2 gap-2">{config.teams.map((t) => (
