@@ -74,7 +74,18 @@ export default function App() {
         </nav>
       </header>
       <main>
-        {!hasSession ? <SessionView /> : <>
+        {!hasSession ? <SessionView /> : remoteConfig === null && !new URLSearchParams(location.search).get('init') ? (
+          <div className="min-h-[70vh] grid place-items-center p-6">
+            <div className="card p-8 max-w-lg text-center space-y-4">
+              <div className="text-6xl">🔌</div>
+              <h2 className="font-display text-3xl text-neon">Can’t find session {GAME_ID}</h2>
+              {isShared
+                ? <p className="text-white/70">This code doesn’t exist. Double-check it with your host.</p>
+                : <p className="text-white/70">The app is in <b className="text-neon">demo mode</b>: games only live inside the browser that created them, so other phones, browsers and profiles can’t see this one. The host needs to connect Firebase (see README) for everyone to play together.</p>}
+              <button className="btn-ghost" onClick={leaveSession}>Enter a different code</button>
+            </div>
+          </div>
+        ) : <>
         {view === 'submit' && <SubmitView count={subs.length} />}
         {view === 'play' && <PlayView config={config} />}
         {view === 'how' && <HowToView nav={nav} />}
