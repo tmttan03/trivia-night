@@ -1,7 +1,9 @@
+import { uiConfirm } from './lib/dialog.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Gamepad2, HelpCircle, Mic2, Send, Settings2, Tv } from 'lucide-react';
 import { store, isShared, hasSession, GAME_ID, leaveSession } from './lib/storage.js';
 import SessionView from './views/SessionView.jsx';
+import { DialogHost } from './lib/dialog.jsx';
 import { configFor, defaultConfig, PARTY_PACK, PH_LORE, PH_LORE_2, PH_LORE_3, PH_LORE_4, PH_LORE_5 } from './data/seed.js';
 import { PinGate } from './components/ui.jsx';
 import SubmitView from './views/SubmitView.jsx';
@@ -55,6 +57,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-stage">
+      <DialogHost />
       <header className="h-16 px-4 flex items-center justify-between border-b border-white/10 bg-night/70 backdrop-blur sticky top-0 z-30">
         <button onClick={() => nav('submit')} className="flex items-center gap-2">
           <Mic2 className="text-neon" />
@@ -67,7 +70,7 @@ export default function App() {
             </button>
           ))}
           {hasSession && (
-            <button onClick={() => confirm(`Leave session ${GAME_ID}?`) && leaveSession()} title="Session code: click to switch"
+            <button onClick={async () => (await uiConfirm(`Leave session ${GAME_ID}?`)) && leaveSession()} title="Session code: click to switch"
               className="self-center ml-2 rounded-full bg-neon/15 border border-neon/40 px-3 py-1 font-mono text-xs text-neon">{GAME_ID}</button>
           )}
           <span title={isShared ? 'Shared storage connected' : 'Demo mode: LocalStorage only'} className={`self-center ml-2 w-2.5 h-2.5 rounded-full ${isShared ? 'bg-teal-400' : 'bg-neon'}`} />

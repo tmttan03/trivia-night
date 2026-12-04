@@ -1,3 +1,4 @@
+import { uiAlert, uiConfirm, uiPrompt } from '../lib/dialog.jsx';
 import React, { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Pencil, Plus, Trash2, Upload, Wand2, RotateCcw, Users, Library, Trophy, ListOrdered, Settings } from 'lucide-react';
 import { CategoryBadge, Modal, QuestionEditor } from '../components/ui.jsx';
@@ -29,18 +30,18 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
   };
   const move = (list, i, d) => updList(list, (arr) => { const a = [...arr]; const j = i + d; if (j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; });
   const toggle = (list, id) => updList(list, (arr) => arr.map((q) => (q.id === id ? { ...q, enabled: q.enabled === false } : q)));
-  const remove = (list, id) => confirm('Delete this question?') && updList(list, (arr) => arr.filter((q) => q.id !== id));
+  const remove = async (list, id) => (await uiConfirm('Delete this question?')) && updList(list, (arr) => arr.filter((q) => q.id !== id));
 
-  const generate = () => {
-    if (config.rounds.length && !confirm('Regenerate all rounds? This replaces the current round list (scores are kept).')) return;
+  const generate = async () => {
+    if (config.rounds.length && !(await uiConfirm('Regenerate all rounds? This replaces the current round list (scores are kept).'))) return;
     const rounds = generateRounds(config, subs);
     saveConfig({ ...config, rounds, stage: { index: 0, revealed: false } });
     toast(`⚡ Generated ${rounds.length} questions across ${new Set(rounds.map((r) => r.round)).size} rounds!`);
     setTab('rounds');
   };
 
-  const quickShow = (min) => {
-    if (config.rounds.length && !confirm(`Replace the current lineup with a random ${min}-minute Quick Show?`)) return;
+  const quickShow = async (min) => {
+    if (config.rounds.length && !(await uiConfirm(`Replace the current lineup with a random ${min}-minute Quick Show?`))) return;
     const rounds = generateQuickShow(config, subs, min);
     saveConfig({ ...config, rounds, settings: { ...config.settings, timer: 15 }, stage: { index: 0, revealed: false, phase: 'idle' } });
     toast(`🎲 Quick Show ready: ${rounds.length} items, ~${Math.round(rounds.reduce((t, q) => t + estimateSeconds(q), 0) / 60)} min. Timer set to 15s.`);
@@ -56,11 +57,11 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
     try {
       const data = JSON.parse(await file.text());
       if (!data.config) throw new Error('Not a trivia backup file');
-      if (!confirm(`Restore backup with ${data.submissions?.length || 0} submissions? This replaces current data.`)) return;
+      if (!(await uiConfirm(`Restore backup with ${data.submissions?.length || 0} submissions? This replaces current data.`))) return;
       await store.replaceSubmissions(data.submissions || []);
       await saveConfig(data.config);
       toast('✅ Backup restored');
-    } catch (ex) { alert(ex.message); }
+    } catch (ex) { (await uiAlert(ex.message)); }
     e.target.value = '';
   };
 
@@ -127,7 +128,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
                     <p className="text-xs text-white/50 truncate">{s.fullName} · {s.team}{s.heightCm ? ` · ${s.heightCm} cm` : ''}{s.birthdate ? ` · 🎂${s.shareAge ? '' : ' (no age)'}` : ''}</p>
                   </div>
                   <button className="btn-ghost p-2" onClick={() => setEditSub({ ...s })}><Pencil size={14} /></button>
-                  <button className="btn-ghost p-2" onClick={() => confirm(`Delete ${s.nickname}?`) && store.deleteSubmission(s.id)}><Trash2 size={14} /></button>
+                  <button className="btn-ghost p-2" onClick={async () => (await uiConfirm(`Delete ${s.nickname}?`)) && store.deleteSubmission(s.id)}><Trash2 size={14} /></button>
                 </div>
                 <ul className="text-xs text-white/70 space-y-1">
                   <li>😂 {s.weird || '—'}</li><li>💛 {s.memory || '—'}</li><li>🤯 {s.fact || '—'}</li><li className="text-rose-300">🤥 {s.lie || '—'}</li><li>☕ {s.coffee || '—'}</li>{s.emojis && <li>🔮 {s.emojis}</li>}{s.memes?.length > 0 && <li className="flex gap-1 pt-1">{s.memes.map((m, i) => <img key={i} src={m} className="w-10 h-10 rounded object-cover" alt="" />)}</li>}{s.ownQ && <li className="text-electric">🧠 {s.ownQ} → {s.ownA}</li>}
@@ -193,7 +194,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
             ))}
             <div className="flex gap-2">
               <button className="btn-ghost" onClick={() => saveConfig({ ...config, teams: [...config.teams, { id: uid(), name: 'New Team', emoji: '🔥', score: 0 }] })}><Plus size={14} />Add team</button>
-              <button className="btn-ghost" onClick={() => confirm('Reset all scores to 0?') && saveConfig({ ...config, teams: config.teams.map((t) => ({ ...t, score: 0 })) })}><RotateCcw size={14} />Reset scores</button>
+              <button className="btn-ghost" onClick={async () => (await uiConfirm('Reset all scores to 0?')) && saveConfig({ ...config, teams: config.teams.map((t) => ({ ...t, score: 0 })) })}><RotateCcw size={14} />Reset scores</button>
             </div>
             <div>
               <label className="label mt-3">Default timer</label>
@@ -203,22 +204,22 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
           <section className="card p-5 space-y-3 md:col-span-2 border-rose-500/40">
             <h3 className="font-display text-lg text-rose-300">🔄 Reset the Game</h3>
             <div className="grid sm:grid-cols-3 gap-3">
-              <button className="btn-gold flex-col py-4" onClick={async () => { if (!confirm('Restart the show?\n\n• Back to question 1\n• All team scores → 0\n• Phone answers, captions & votes cleared\n\nPlayers stay joined. Questions and submissions are kept.')) return; await resetGame(config, saveConfig); toast('🔄 Game restarted from question 1'); }}>
+              <button className="btn-gold flex-col py-4" onClick={async () => { if (!(await uiConfirm('Restart the show?\n\n• Back to question 1\n• All team scores → 0\n• Phone answers, captions & votes cleared\n\nPlayers stay joined. Questions and submissions are kept.'))) return; await resetGame(config, saveConfig); toast('🔄 Game restarted from question 1'); }}>
                 <span className="text-lg">🔄 Restart game</span><span className="text-xs font-normal">Scores 0 · back to Q1 · players stay</span>
               </button>
-              <button className="btn-danger flex-col py-4" onClick={async () => { if (!confirm('Restart AND remove all joined players?\nEveryone will need to open the Play link and join again.')) return; await resetGame(config, saveConfig, { players: true }); toast('🧹 Game restarted, all players removed'); }}>
+              <button className="btn-danger flex-col py-4" onClick={async () => { if (!(await uiConfirm('Restart AND remove all joined players?\nEveryone will need to open the Play link and join again.'))) return; await resetGame(config, saveConfig, { players: true }); toast('🧹 Game restarted, all players removed'); }}>
                 <span className="text-lg">🧹 Restart + kick players</span><span className="text-xs font-normal">Fresh start for a new group</span>
               </button>
-              <button className="btn-ghost flex-col py-4" onClick={() => { if (!confirm('Reset scores only (keep the current question)?')) return; saveConfig({ ...config, teams: config.teams.map((t) => ({ ...t, score: 0 })) }); toast('Scores reset to 0'); }}>
+              <button className="btn-ghost flex-col py-4" onClick={async () => { if (!(await uiConfirm('Reset scores only (keep the current question)?'))) return; saveConfig({ ...config, teams: config.teams.map((t) => ({ ...t, score: 0 })) }); toast('Scores reset to 0'); }}>
                 <span className="text-lg">0️⃣ Reset scores only</span><span className="text-xs font-normal">Keep the current question</span>
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3">
               <p className="text-sm flex-1">🗑️ <b>Delete this session ({GAME_ID})</b>: removes everything (questions, submissions, photos, memes, players, scores). Can’t be undone.</p>
               <button className="btn-danger" onClick={async () => {
-                const typed = prompt(`This permanently deletes session ${GAME_ID} and all its data.\nDownload a backup first if you want to keep anything.\n\nType the code ${GAME_ID} to confirm:`);
+                const typed = (await uiPrompt({ title: `Delete session ${GAME_ID}?`, message: 'This permanently deletes every question, submission, photo, meme, player and score in this session.\nDownload a backup first if you want to keep anything.\n\nType the session code to confirm:', placeholder: GAME_ID, danger: true, okText: 'Delete forever' }));
                 if ((typed || '').trim().toUpperCase() !== GAME_ID) return toast('Delete cancelled');
-                try { await deleteSession(GAME_ID); location.href = location.pathname; } catch (e) { alert(`Could not delete: ${e.message}`); }
+                try { await deleteSession(GAME_ID); location.href = location.pathname; } catch (e) { (await uiAlert(`Could not delete: ${e.message}`)); }
               }}><Trash2 size={16} /> Delete session</button>
             </div>
             <p className="text-xs text-white/50">Need new questions too? Click <b>Quick Show</b> or <b>Full Game</b> at the top to rebuild the lineup. To wipe everything for a different group, create a new session instead.</p>
@@ -258,12 +259,12 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
             </div>
             <hr className="border-white/10" />
             <button className="btn-danger" onClick={async () => {
-              if (!confirm('Factory reset the question bank, teams and rounds? (Submissions are kept.)')) return;
+              if (!(await uiConfirm('Factory reset the question bank, teams and rounds? (Submissions are kept.)'))) return;
               await saveConfig(defaultConfig()); toast('Reset to defaults');
             }}><RotateCcw size={16} />Reset question bank</button>
-            <button className="btn-danger" onClick={() => confirm('Delete ALL submissions? Download a backup first!') && store.replaceSubmissions([])}><Trash2 size={16} />Delete all submissions</button>
+            <button className="btn-danger" onClick={async () => (await uiConfirm('Delete ALL submissions? Download a backup first!')) && store.replaceSubmissions([])}><Trash2 size={16} />Delete all submissions</button>
             <button className="btn-danger" onClick={async () => { await removeBots(); toast('🤖 Test bots removed'); }}><Trash2 size={16} />Remove test bots (do this before the real game!)</button>
-            <button className="btn-danger" onClick={() => confirm('Remove all demo teammates (keeps real ones)?') && store.replaceSubmissions(subs.filter((s) => !s.demo))}><Trash2 size={16} />Remove demo teammates only</button>
+            <button className="btn-danger" onClick={async () => (await uiConfirm('Remove all demo teammates (keeps real ones)?')) && store.replaceSubmissions(subs.filter((s) => !s.demo))}><Trash2 size={16} />Remove demo teammates only</button>
           </section>
         </div>
       )}

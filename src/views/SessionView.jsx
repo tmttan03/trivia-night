@@ -1,3 +1,4 @@
+import { uiAlert, uiPrompt } from '../lib/dialog.jsx';
 import React, { useState } from 'react';
 import { KeyRound, Loader2, Plus, Sparkles } from 'lucide-react';
 import { openSession, newCode, mySessions, rememberSession, sessionExists, deleteSession, HOST_PIN, isShared } from '../lib/storage.js';
@@ -60,8 +61,8 @@ export default function SessionView() {
                           <span>{s.name}</span><span className="font-mono text-neon">{s.code}</span>
                         </button>
                         <button title="Delete session" className="btn-ghost px-3 text-rose-300" onClick={async () => {
-                          if (prompt(`Host PIN to permanently delete “${s.name}” (${s.code}) and all its data:`) !== HOST_PIN) return;
-                          try { await deleteSession(s.code); setMine(mySessions()); } catch (e) { alert(`Could not delete: ${e.message}`); }
+                          if ((await uiPrompt({ title: 'Delete session?', message: `This permanently deletes “${s.name}” (${s.code}) and all its data.\nEnter the host PIN to confirm.`, type: 'password', placeholder: '••••', danger: true, okText: 'Delete forever' })) !== HOST_PIN) return;
+                          try { await deleteSession(s.code); setMine(mySessions()); } catch (e) { (await uiAlert(`Could not delete: ${e.message}`)); }
                         }}>🗑️</button>
                       </div>
                     ))}

@@ -1,3 +1,4 @@
+import { uiAlert } from '../lib/dialog.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, Search, Trophy, Users, Vote } from 'lucide-react';
 import { store, LIVE, uid, addBots, botsWrite, botsVote } from '../lib/storage.js';
@@ -26,8 +27,8 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
   const team = (id) => config.teams.find((t) => t.id === id);
   const impostor = active.find((p) => p.id === imp?.impostorId) || players.find((p) => p.id === imp?.impostorId);
 
-  const start = () => {
-    if (active.length < 3) return alert('Need at least 3 players joined on their phones.');
+  const start = async () => {
+    if (active.length < 3) return (await uiAlert('Need at least 3 players joined on their phones.'));
     const [word, hint] = IMPOSTOR_WORDS[Math.floor(Math.random() * IMPOSTOR_WORDS.length)];
     const imposter = active[Math.floor(Math.random() * active.length)];
     sfx.whoosh();
