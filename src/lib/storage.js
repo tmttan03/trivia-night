@@ -198,7 +198,7 @@ export async function botsVote(qid, players, entries, byPlayer) {
 /** Restart the show: back to question 1, scores to 0, live answers wiped. Optionally kick all phone players. */
 export async function resetGame(config, saveConfig, { players = false } = {}) {
   await Promise.all([store.clear(LIVE.captions), store.clear(LIVE.votes), players ? store.clear(LIVE.players) : null]);
-  await saveConfig({ ...config, teams: config.teams.map((t) => ({ ...t, score: 0 })), stage: { index: 0, revealed: false, phase: 'idle', awarded: {} } });
+  await saveConfig({ ...config, scores: {}, teams: config.teams.map((t) => ({ ...t, score: 0 })), stage: { index: 0, revealed: false, phase: 'idle', awarded: {} } });
 }
 
 /** Permanently delete a whole session (questions, submissions, photos, players, votes). */

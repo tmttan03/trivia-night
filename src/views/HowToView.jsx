@@ -40,20 +40,21 @@ export default function HowToView({ nav }) {
             <div className="card p-6 space-y-5">
               <h2 className="font-display text-2xl text-neon flex items-center gap-2"><Send /> Before the event</h2>
               <Step n="1" title="Open the Submit page">Use the link the host shared (it ends in <code className="text-teal-300">#submit</code>). Works on phone or laptop.</Step>
-              <Step n="2" title="Fill in your basics">Name, nickname, team, height and (optionally) birthday. Tick the box only if you’re okay with your age being guessed.</Step>
+              <Step n="2" title="Fill in your basics">Name, nickname, team/department, height and (optionally) birthday. Tick the box only if you’re okay with your age being guessed.</Step>
               <Step n="3" title="Upload your baby photo 👶">It’s shrunk automatically on your device. The cuter (or more chaotic), the better.</Step>
               <Step n="4" title="Answer the Big 5 (required)">Weirdest Halosoft moment, favorite team memory, a surprising true fact, a believable lie, and your coffee order.</Step>
+              <Step n="6" title="Changed your mind? ✏️">You can come back and edit your answers (same browser, or use the edit link shown after submitting) until the host starts the game. Then submissions lock.</Step>
               <Step n="5" title="Bonus (optional)">First-day story, guilty pleasure, dream trip, 3 emojis, your OWN trivia question, and up to 3 work-friendly memes to caption.</Step>
               <button className="btn-gold w-full" onClick={() => nav('submit')}><Send size={18} /> Go to Submit</button>
             </div>
             <div className="card p-6 space-y-5">
               <h2 className="font-display text-2xl text-teal-300 flex items-center gap-2"><Gamepad2 /> During the event</h2>
               <Step n="1" title="Join the call & watch the shared screen">The host runs the game on the big screen. Answer out loud or in the chat with your team.</Step>
-              <Step n="2" title="Open the Play link on your phone 📱">Scan the QR code on screen or open your team’s link (<code className="text-teal-300">#play</code>). Enter your name and pick your team.</Step>
+              <Step n="2" title="Open the Play link on your phone 📱">Scan the QR code on screen or open your team’s link (<code className="text-teal-300">#play</code>). Enter your name (and pick a team if the host is using team scoring).</Step>
               <Step n="3" title="Caption battles ✍️">When a meme pops up, your phone shows a text box. Write your funniest caption, then hit Submit.</Step>
-              <Step n="4" title="Vote 🗳️">Captions show up anonymously. Tap your favorite (you can’t vote for your own). Every vote = +100 for the writer’s team, and the top caption gets +200!</Step>
-              <Step n="5" title="One Word 💬 & Find the Impostor 🕵️">One Word: describe the moment in a single word, then vote; the reveal shows a word cloud. Impostor: everyone gets the same secret Halosoft word except one impostor, who only gets a hint. Give ONE clue, then vote for who’s faking. Catch them = +100 per correct voter’s team; impostor escapes = +300 for their team.</Step>
-              <Step n="6" title="Cheer loudly 🎉">Points land on the scoreboard live. Highest score at the end wins bragging rights.</Step>
+              <Step n="4" title="Vote 🗳️">Captions show up anonymously. Tap your favorite (you can’t vote for your own). Every vote = +100 for the writer, and the top caption gets +200!</Step>
+              <Step n="5" title="One Word 💬 & Find the Impostor 🕵️">One Word: describe the moment in a single word, then vote; the reveal shows a word cloud. Impostor: everyone gets the same secret Halosoft word except one impostor, who only gets a hint. Give ONE clue, then vote for who’s faking. Catch them = +100 for each correct voter; impostor escapes = +300 for the impostor.</Step>
+              <Step n="6" title="Cheer loudly 🎉">Points land on the leaderboard live (scoring is per person by default). Highest score at the end wins bragging rights.</Step>
               <button className="btn-teal w-full" onClick={() => nav('play')}><Smartphone size={18} /> Go to Play</button>
             </div>
           </section>
@@ -73,7 +74,7 @@ export default function HowToView({ nav }) {
           </section>
 
           <section className="grid md:grid-cols-3 gap-5">
-            <div className="card p-5"><Trophy className="text-neon mb-2" /><p className="font-bold">Scoring</p><p className="text-sm text-white/70">Regular questions: +100 or +200 to the team that answers first or correctly (host decides). Caption battles: +100 per vote, +200 for the winning caption.</p></div>
+            <div className="card p-5"><Trophy className="text-neon mb-2" /><p className="font-bold">Scoring</p><p className="text-sm text-white/70">Regular questions: tap the right answer on your phone to score its points. Caption battles: +100 per vote, +200 for the winning caption.</p></div>
             <div className="card p-5"><Camera className="text-neon mb-2" /><p className="font-bold">Your privacy</p><p className="text-sm text-white/70">Only the host (with the PIN) sees all the answers. Your age is used only if you ticked the box. The host can remove anything before the game.</p></div>
             <div className="card p-5"><HelpCircle className="text-neon mb-2" /><p className="font-bold">House rules</p><p className="text-sm text-white/70">Keep it kind and work-friendly. No Googling during trivia. The host’s ruling is final (bribes accepted in pancit canton 🍜).</p></div>
           </section>

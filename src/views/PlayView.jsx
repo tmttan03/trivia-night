@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Loader2, PenLine, Send, Smartphone, Vote } from 'lucide-react';
 import { store, uid, LIVE, currentQuestion, isShared, GAME_ID } from '../lib/storage.js';
+import { isIndividual } from '../lib/scoring.js';
 
 const ME_KEY = `trivia-player:${GAME_ID}`;
 const loadMe = () => { try { return JSON.parse(localStorage.getItem(ME_KEY)); } catch { return null; } };
@@ -35,8 +36,9 @@ export default function PlayView({ config }) {
   useEffect(() => { setText((imp ? impClue?.text : myCaption?.text) || ''); }, [q?.id, myCaption?.id, imp?.gid, impClue?.id]);
 
   const join = async () => {
-    if (!name.trim() || !teamId) return;
-    const p = { id: me?.id || uid(), name: name.trim().slice(0, 24), teamId, joinedAt: Date.now() };
+    const indiv = isIndividual(config);
+    if (!name.trim() || (!indiv && !teamId)) return;
+    const p = { id: me?.id || uid(), name: name.trim().slice(0, 24), teamId: indiv ? null : teamId, joinedAt: Date.now() };
     localStorage.setItem(ME_KEY, JSON.stringify(p));
     setMe(p);
     await store.put(LIVE.players, p);
@@ -45,21 +47,22 @@ export default function PlayView({ config }) {
   if (!me) return (
     <div className="max-w-sm mx-auto p-6 space-y-4 animate-pop">
       <div className="text-center"><Smartphone className="mx-auto text-neon mb-2" size={44} /><h2 className="font-display text-3xl neon-title">Join the Game</h2>
-        <p className="text-white/60 text-sm">Pick your name and team. You’ll write and vote from here!</p></div>
+        <p className="text-white/60 text-sm">{isIndividual(config) ? 'Enter your name. Every point you earn is yours!' : 'Pick your name and team.'} You’ll answer and vote from here.</p></div>
       {!isShared && <p className="text-xs text-neon bg-neon/10 rounded-xl p-3">Demo mode: phone play only works between tabs on this device until the host connects Supabase.</p>}
       <div><label className="label">Your name</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Migs" /></div>
-      <div><label className="label">Your team</label>
+      {!isIndividual(config) && <div><label className="label">Your team</label>
         <div className="grid grid-cols-2 gap-2">{config.teams.map((t) => (
           <button key={t.id} onClick={() => setTeamId(t.id)} className={`btn py-3 ${teamId === t.id ? 'bg-electric text-white ring-2 ring-neon' : 'bg-white/5'}`}>{t.emoji} {t.name}</button>
-        ))}</div></div>
-      <button className="btn-gold w-full py-3 text-lg" onClick={join} disabled={!name.trim() || !teamId}>Let’s go! 🚀</button>
+        ))}</div></div>}
+      <button className="btn-gold w-full py-3 text-lg" onClick={join} disabled={!name.trim() || (!isIndividual(config) && !teamId)}>Let’s go! 🚀</button>
     </div>
   );
 
   return (
     <div className="max-w-md mx-auto p-5 space-y-4">
       <div className="card p-3 flex items-center justify-between text-sm">
-        <span>👋 <b>{me.name}</b> · {team?.emoji} {team?.name}</span>
+        <span>👋 <b>{me.name}</b>{!isIndividual(config) && team ? ` · ${team.emoji} ${team.name}` : ''}</span>
+        {isIndividual(config) && <span className="font-display text-neon">⭐ {config.scores?.[me.id] || 0}</span>}
         <button className="text-white/40 text-xs" onClick={() => { localStorage.removeItem(ME_KEY); setMe(null); }}>switch</button>
       </div>
 
@@ -176,7 +179,7 @@ function McAnswer({ q, me, votes, revealed }) {
         );
       })}
       <p className="text-center text-sm">
-        {revealed ? (mine?.captionId === q.answer ? <span className="text-teal-300 font-bold">🎉 Correct! Your team scores.</span> : mine ? <span className="text-rose-300">😅 Not this time!</span> : <span className="text-white/50">You didn’t answer this one.</span>)
+        {revealed ? (mine?.captionId === q.answer ? <span className="text-teal-300 font-bold">🎉 Correct! You score.</span> : mine ? <span className="text-rose-300">😅 Not this time!</span> : <span className="text-white/50">You didn’t answer this one.</span>)
           : mine ? <span className="text-teal-300">✔ Locked in. Tap another to change before the reveal.</span> : <span className="text-white/50">Tap your answer!</span>}
       </p>
     </div>

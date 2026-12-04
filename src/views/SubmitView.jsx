@@ -1,10 +1,14 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Camera, CheckCircle2, Loader2, Send, Sparkles, Users } from 'lucide-react';
 import { compressImage, fmtKB } from '../lib/image.js';
-import { store, uid } from '../lib/storage.js';
+import { store, uid, GAME_ID, sessionUrl } from '../lib/storage.js';
+
+const MINE_KEY = `trivia-mysubs:${GAME_ID}`;
+const myIds = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY)) || []; } catch { return []; } };
+const rememberMine = (id) => localStorage.setItem(MINE_KEY, JSON.stringify([...new Set([id, ...myIds()])]));
 import { DEMO_TEAMMATES } from '../data/seed.js';
 
-const empty = { memes: [], coffee: '', firstDay: '', guilty: '', dreamTrip: '', emojis: '', ownQ: '', ownA: '', ownW1: '', ownW2: '', ownW3: '', fullName: '', nickname: '', team: '', heightCm: '', birthdate: '', shareAge: false, photo: '', weird: '', memory: '', fact: '', lie: '' };
+const empty = { email: '', memes: [], coffee: '', firstDay: '', guilty: '', dreamTrip: '', emojis: '', ownQ: '', ownA: '', ownW1: '', ownW2: '', ownW3: '', fullName: '', nickname: '', team: '', heightCm: '', birthdate: '', shareAge: false, photo: '', weird: '', memory: '', fact: '', lie: '' };
 const REQUIRED = [
   ['weird', '😂 Weirdest or funniest experience at Halosoft PH', 'That time the client meeting…'],
   ['memory', '💛 Favorite memory or “good times” moment with the team', 'The night we shipped…'],
@@ -19,8 +23,19 @@ const OPTIONAL = [
   ['emojis', '🔮 Describe yourself in exactly 3 emojis', '☕🥾🐛'],
 ];
 
-export default function SubmitView({ count }) {
+export default function SubmitView({ count, subs = [], config }) {
   const [f, setF] = useState(empty);
+  const [editId, setEditId] = useState(null);
+  const [savedId, setSavedId] = useState(null);
+  const [mineList, setMineList] = useState(myIds);
+  const locked = config?.settings?.submissionsOpen === false;
+  // #submit?edit=ID opens an entry for editing (link shown after submitting, works on any device)
+  useEffect(() => {
+    const id = new URLSearchParams(location.hash.split('?')[1] || '').get('edit');
+    if (id) { rememberMine(id); setMineList(myIds()); }
+  }, []);
+  const mySubs = subs.filter((s) => mineList.includes(s.id));
+  const startEdit = (s) => { setF({ ...empty, ...s, memes: s.memes || [] }); setEditId(s.id); setDone(false); window.scrollTo(0, 0); };
   const [busy, setBusy] = useState(false);
   const [imgInfo, setImgInfo] = useState('');
   const [done, setDone] = useState(false);
@@ -56,8 +71,11 @@ export default function SubmitView({ count }) {
     if (f.ownQ.trim() && !f.ownA.trim()) return setErr('Your own trivia question needs a correct answer.');
     setBusy(true);
     try {
-      await store.saveSubmission({ ...f, id: uid(), createdAt: Date.now() });
-      setDone(true); setF(empty); setImgInfo('');
+      const id = editId || uid();
+      const prev = subs.find((s) => s.id === id);
+      await store.saveSubmission({ ...f, id, createdAt: prev?.createdAt || Date.now(), updatedAt: Date.now() });
+      rememberMine(id); setMineList(myIds()); setSavedId(id);
+      setDone(true); setF(empty); setEditId(null); setImgInfo('');
     } catch (ex) { setErr(ex.message || 'Save failed.'); }
     setBusy(false);
   };
@@ -68,20 +86,60 @@ export default function SubmitView({ count }) {
     setBusy(false); setDone(true);
   };
 
-  if (done) return (
-    <div className="max-w-md mx-auto p-6 text-center animate-pop">
-      <CheckCircle2 className="mx-auto text-teal-300 mb-4" size={72} />
-      <h2 className="font-display text-3xl neon-title mb-2">Salamat!</h2>
-      <p className="text-white/70 mb-6">Your secrets are safe with the host… until Trivia Night. 🤫</p>
-      <button className="btn-primary" onClick={() => setDone(false)}>Submit another entry</button>
+  if (locked) return (
+    <div className="max-w-xl mx-auto p-6 mt-10 text-center animate-pop card">
+      <div className="text-7xl mb-3">🔒</div>
+      <h2 className="font-display text-3xl neon-title mb-2">Submissions are closed</h2>
+      <p className="text-white/70">Trivia night has started, so answers are locked in. Grab your phone and join the game!</p>
+      <a className="btn-gold mt-6" href="#play">🎮 Go to Play</a>
     </div>
   );
+
+  if (done) {
+    const link = savedId ? sessionUrl('submit', `?edit=${savedId}`) : '';
+    return (
+      <div className="max-w-md mx-auto p-6 text-center animate-pop">
+        <CheckCircle2 className="mx-auto text-teal-300 mb-4" size={72} />
+        <h2 className="font-display text-3xl neon-title mb-2">Salamat!</h2>
+        <p className="text-white/70 mb-6">Your secrets are safe with the host… until Trivia Night. 🤫 You can change your answers any time before the game starts.</p>
+        <div className="flex flex-col gap-2">
+          {savedId && subs.find((s) => s.id === savedId) && <button className="btn-gold" onClick={() => startEdit(subs.find((s) => s.id === savedId))}>✏️ Edit my answers</button>}
+          {link && (() => {
+            const saved = subs.find((s) => s.id === savedId);
+            const mail = `mailto:${encodeURIComponent(saved?.email || '')}?subject=${encodeURIComponent('My Trivia Night answers (edit link)')}&body=${encodeURIComponent(`Hi${saved?.nickname ? ` ${saved.nickname}` : ''}!\n\nHere's the link to view or edit your Trivia Night answers (session ${GAME_ID}). It works until the game starts:\n\n${link}\n\nKeep it secret: anyone with this link can edit your answers. 🤫`)}`;
+            return (<>
+              <a className="btn-teal text-sm" href={mail}>📧 Email me my edit link</a>
+              <button className="btn-ghost text-sm" onClick={() => navigator.clipboard.writeText(link)}>🔗 Copy my edit link</button>
+            </>);
+          })()}
+          <button className="btn-ghost text-sm" onClick={() => { setDone(false); setF(empty); setEditId(null); }}>Submit another entry</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={submit} className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 py-6 lg:py-10">
       <div className="grid lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* LEFT COLUMN — sticky on desktop */}
         <div className="lg:col-span-5 xl:col-span-4 space-y-5 lg:sticky lg:top-24">
+      {mySubs.length > 0 && !editId && (
+        <div className="card p-4 border-neon/50 space-y-2 animate-pop">
+          <p className="font-bold text-neon">✅ You already submitted</p>
+          {mySubs.map((s) => (
+            <button key={s.id} type="button" onClick={() => startEdit(s)} className="btn-ghost w-full justify-between text-sm">
+              <span>{s.nickname || s.fullName}</span><span className="text-neon">✏️ Edit my answers</span>
+            </button>
+          ))}
+          <p className="text-xs text-white/50">Or fill the form below to add a new entry.</p>
+        </div>
+      )}
+      {editId && (
+        <div className="card p-4 border-electric/60 flex items-center gap-3 animate-pop">
+          <span className="flex-1">✏️ <b>Editing your answers</b> · save to update</span>
+          <button type="button" className="btn-ghost text-sm" onClick={() => { setEditId(null); setF(empty); }}>Cancel</button>
+        </div>
+      )}
       <div className="text-center lg:text-left">
         <h2 className="font-display text-4xl sm:text-5xl xl:text-6xl neon-title leading-tight">Submit Your Secrets</h2>
         <p className="text-white/60 mt-1">Your answers become tonight’s questions. Be weird. Be honest. Be sneaky.</p>
@@ -98,6 +156,7 @@ export default function SubmitView({ count }) {
           <div><label className="label">Nickname / Display *</label><input className="input" value={f.nickname} onChange={set('nickname')} placeholder="Juanito" /></div>
           <div><label className="label">Team / Department</label><input className="input" value={f.team} onChange={set('team')} placeholder="Backend" /></div>
         </div>
+        <div><label className="label">📧 Email (optional): to keep your edit link</label><input type="email" className="input" value={f.email} onChange={set('email')} placeholder="you@halosoft.com" /></div>
         <div><label className="label">📏 Height (cm) — for the “Who’s the Tallest?” round</label><input type="number" min="100" max="230" className="input" value={f.heightCm} onChange={set('heightCm')} placeholder="e.g. 168  (5'6&quot; ≈ 168 cm)" /></div>
         <div><label className="label">🎂 Birthday (optional)</label><input type="date" className="input" value={f.birthdate} onChange={set('birthdate')} />
           <label className="flex items-start gap-2 mt-2 text-sm text-white/70 cursor-pointer">
@@ -184,7 +243,7 @@ export default function SubmitView({ count }) {
 
       <div className="lg:sticky lg:bottom-4 z-10 card p-4 border-neon/40 shadow-2xl shadow-black/60 space-y-2">
       {err && <p className="text-rose-400 text-sm text-center">{err}</p>}
-      <button className="btn-gold w-full text-lg py-3" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Send size={18} />} Send my secrets</button>
+      <button className="btn-gold w-full text-lg py-3" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Send size={18} />} {editId ? 'Save my changes' : 'Send my secrets'}</button>
       </div>
       <div className="text-center">
         <button type="button" onClick={loadDemo} disabled={busy} className="text-xs text-white/40 hover:text-teal-300 inline-flex items-center gap-1">

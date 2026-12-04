@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, Search, Trophy, Users, Vote } from 'lucide-react';
 import { store, LIVE, uid, addBots, botsWrite, botsVote } from '../lib/storage.js';
 import { sfx } from '../lib/sound.js';
+import { addPoints, isIndividual } from '../lib/scoring.js';
 import { IMPOSTOR_WORDS } from '../data/impostorWords.js';
 import { JoinCard } from './CaptionBattle.jsx';
 
@@ -37,19 +38,17 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
   const setPhase = (p) => { sfx.whoosh(); saveConfig({ ...config, stage: { ...st, phase: p } }); };
   const results = () => {
     const awarded = st.awarded || {};
-    let teams = config.teams;
+    let next = config;
     const ranked = [...gClues].sort((a, b) => tally(b.playerId) - tally(a.playerId));
     const top = ranked[0] ? tally(ranked[0].playerId) : 0;
     const caught = top > 0 && ranked.filter((c) => tally(c.playerId) === top).length === 1 && ranked[0].playerId === imp.impostorId;
     if (!awarded[imp.gid]) {
       const pts = {};
-      if (caught) gVotes.filter((v) => v.captionId === imp.impostorId).forEach((v) => {
-        const voter = players.find((p) => p.id === v.playerId); if (voter) pts[voter.teamId] = (pts[voter.teamId] || 0) + 100;
-      });
-      else if (impostor) pts[impostor.teamId] = (pts[impostor.teamId] || 0) + 300;
-      teams = teams.map((t) => ({ ...t, score: t.score + (pts[t.id] || 0) }));
+      if (caught) gVotes.filter((v) => v.captionId === imp.impostorId).forEach((v) => { pts[v.playerId] = (pts[v.playerId] || 0) + 100; });
+      else if (imp.impostorId) pts[imp.impostorId] = 300;
+      next = addPoints(config, players, pts);
     }
-    saveConfig({ ...config, teams, stage: { ...st, phase: 'results', revealed: true, imp: { ...imp, caught }, awarded: { ...awarded, [imp.gid]: true } } });
+    saveConfig({ ...next, stage: { ...st, phase: 'results', revealed: true, imp: { ...imp, caught }, awarded: { ...awarded, [imp.gid]: true } } });
     caught ? sfx.chime() : sfx.buzzer(); onCelebrate?.();
   };
 
@@ -86,7 +85,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
               <p className="text-white/70 text-lg">The secret word was</p>
               <p className="font-display text-5xl md:text-6xl neon-title">{imp.word}</p>
               <p className={`font-display text-3xl mt-3 ${imp.caught ? 'text-teal-300' : 'text-rose-400'}`}>
-                {imp.caught ? `🚨 CAUGHT! ${impostor?.name} was the impostor!` : `😈 ${impostor?.name || 'The impostor'} got away with it! (+300 to ${team(impostor?.teamId)?.name})`}
+                {imp.caught ? `🚨 CAUGHT! ${impostor?.name} was the impostor!` : `😈 ${impostor?.name || 'The impostor'} got away with it! (+300 ${isIndividual(config) ? 'points' : `to ${team(impostor?.teamId)?.name}`})`}
               </p>
             </div>
           )}
@@ -104,7 +103,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
           </div>
           {phase === 'vote' && players.some((p) => p.bot) && <button className="btn-ghost self-center text-sm" onClick={() => botsVote(imp.gid, players, gClues, true)}>🤖 Bots vote</button>}
           {phase === 'vote' && <button className="btn-gold self-center text-lg" onClick={results}><Trophy /> Reveal the impostor</button>}
-          {phase === 'results' && <p className="text-center text-xs text-white/50">Scoring: impostor caught → +100 to each voter’s team who voted correctly · impostor escapes → +300 to the impostor’s team.</p>}
+          {phase === 'results' && <p className="text-center text-xs text-white/50">Scoring: impostor caught → +100 to everyone who voted correctly · impostor escapes → +300 to the impostor.</p>}
           {phase === 'results' && <button className="btn-ghost self-center" onClick={start}><Vote size={16} /> Play another round</button>}
         </>
       )}

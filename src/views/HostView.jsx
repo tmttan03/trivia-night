@@ -182,8 +182,31 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
 
       {tab === 'settings' && (
         <div className="grid md:grid-cols-2 gap-6">
-          <section className="card p-5 space-y-3">
-            <h3 className="font-display text-lg text-teal-300">Teams</h3>
+          <section className="card p-5 space-y-4 md:col-span-2">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <p className="label">Scoring</p>
+                <div className="flex gap-2">
+                  {[['individual', '👤 Per person'], ['team', '👥 Per team']].map(([k, l]) => (
+                    <button key={k} className={`btn flex-1 ${(config.settings.scoring || 'individual') === k ? 'bg-neon text-black' : 'bg-white/5'}`} onClick={() => saveConfig({ ...config, settings: { ...config.settings, scoring: k } })}>{l}</button>
+                  ))}
+                </div>
+                <p className="text-xs text-white/50 mt-1">{(config.settings.scoring || 'individual') === 'individual' ? 'Every player earns their own points; the stage shows a personal leaderboard. Players don’t pick a team.' : 'Players pick a team when they join; points go to the team.'}</p>
+              </div>
+              <div>
+                <p className="label">Submissions</p>
+                {config.settings.submissionsOpen === false ? (
+                  <div className="flex items-center gap-2"><span className="text-rose-300 font-bold flex-1">🔒 Closed</span><button className="btn-ghost" onClick={() => saveConfig({ ...config, settings: { ...config.settings, submissionsOpen: true } })}>Reopen</button></div>
+                ) : (
+                  <div className="flex items-center gap-2"><span className="text-teal-300 font-bold flex-1">🟢 Open</span><button className="btn-ghost" onClick={() => saveConfig({ ...config, settings: { ...config.settings, submissionsOpen: false } })}>Close now</button></div>
+                )}
+                <p className="text-xs text-white/50 mt-1">Closes automatically when you open the Live Stage. Teammates can edit their answers until then.</p>
+              </div>
+            </div>
+          </section>
+
+          <section className={`card p-5 space-y-3 ${(config.settings.scoring || 'individual') === 'individual' ? 'opacity-60' : ''}`}>
+            <h3 className="font-display text-lg text-teal-300">Teams {(config.settings.scoring || 'individual') === 'individual' && <span className="text-xs text-white/50 font-body">(only used in per-team scoring)</span>}</h3>
             {config.teams.map((t, i) => (
               <div key={t.id} className="flex gap-2">
                 <input className="input w-16 text-center" value={t.emoji} onChange={(e) => saveConfig({ ...config, teams: config.teams.map((x, j) => (j === i ? { ...x, emoji: e.target.value } : x)) })} />
@@ -194,7 +217,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
             ))}
             <div className="flex gap-2">
               <button className="btn-ghost" onClick={() => saveConfig({ ...config, teams: [...config.teams, { id: uid(), name: 'New Team', emoji: '🔥', score: 0 }] })}><Plus size={14} />Add team</button>
-              <button className="btn-ghost" onClick={async () => (await uiConfirm('Reset all scores to 0?')) && saveConfig({ ...config, teams: config.teams.map((t) => ({ ...t, score: 0 })) })}><RotateCcw size={14} />Reset scores</button>
+              <button className="btn-ghost" onClick={async () => (await uiConfirm('Reset all scores to 0?')) && saveConfig({ ...config, scores: {}, teams: config.teams.map((t) => ({ ...t, score: 0 })) })}><RotateCcw size={14} />Reset scores</button>
             </div>
             <div>
               <label className="label mt-3">Default timer</label>
@@ -204,13 +227,13 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
           <section className="card p-5 space-y-3 md:col-span-2 border-rose-500/40">
             <h3 className="font-display text-lg text-rose-300">🔄 Reset the Game</h3>
             <div className="grid sm:grid-cols-3 gap-3">
-              <button className="btn-gold flex-col py-4" onClick={async () => { if (!(await uiConfirm('Restart the show?\n\n• Back to question 1\n• All team scores → 0\n• Phone answers, captions & votes cleared\n\nPlayers stay joined. Questions and submissions are kept.'))) return; await resetGame(config, saveConfig); toast('🔄 Game restarted from question 1'); }}>
+              <button className="btn-gold flex-col py-4" onClick={async () => { if (!(await uiConfirm('Restart the show?\n\n• Back to question 1\n• All scores → 0\n• Phone answers, captions & votes cleared\n\nPlayers stay joined. Questions and submissions are kept.'))) return; await resetGame(config, saveConfig); toast('🔄 Game restarted from question 1'); }}>
                 <span className="text-lg">🔄 Restart game</span><span className="text-xs font-normal">Scores 0 · back to Q1 · players stay</span>
               </button>
               <button className="btn-danger flex-col py-4" onClick={async () => { if (!(await uiConfirm('Restart AND remove all joined players?\nEveryone will need to open the Play link and join again.'))) return; await resetGame(config, saveConfig, { players: true }); toast('🧹 Game restarted, all players removed'); }}>
                 <span className="text-lg">🧹 Restart + kick players</span><span className="text-xs font-normal">Fresh start for a new group</span>
               </button>
-              <button className="btn-ghost flex-col py-4" onClick={async () => { if (!(await uiConfirm('Reset scores only (keep the current question)?'))) return; saveConfig({ ...config, teams: config.teams.map((t) => ({ ...t, score: 0 })) }); toast('Scores reset to 0'); }}>
+              <button className="btn-ghost flex-col py-4" onClick={async () => { if (!(await uiConfirm('Reset scores only (keep the current question)?'))) return; saveConfig({ ...config, scores: {}, teams: config.teams.map((t) => ({ ...t, score: 0 })) }); toast('Scores reset to 0'); }}>
                 <span className="text-lg">0️⃣ Reset scores only</span><span className="text-xs font-normal">Keep the current question</span>
               </button>
             </div>
@@ -283,7 +306,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
             <label className="btn-ghost cursor-pointer">Replace photo<input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const { dataUrl } = await compressImage(f); setEditSub({ ...editSub, photo: dataUrl }); } }} /></label>
             {editSub.photo && <button className="btn-ghost" onClick={() => setEditSub({ ...editSub, photo: '' })}>Remove</button>}
           </div>
-          {[['fullName', 'Full name'], ['nickname', 'Nickname'], ['team', 'Team / Dept'], ['heightCm', 'Height (cm)'], ['birthdate', 'Birthdate (YYYY-MM-DD)'], ['weird', 'Weirdest experience'], ['memory', 'Good times memory'], ['fact', 'True fact'], ['lie', 'Lie'], ['coffee', 'Coffee order'], ['firstDay', 'First-day story'], ['guilty', 'Guilty pleasure'], ['dreamTrip', 'Dream trip'], ['emojis', '3 emojis'], ['ownQ', 'Own question'], ['ownA', 'Own answer'], ['ownW1', 'Wrong 1'], ['ownW2', 'Wrong 2'], ['ownW3', 'Wrong 3']].map(([k, l]) => (
+          {[['fullName', 'Full name'], ['nickname', 'Nickname'], ['team', 'Team / Dept'], ['email', 'Email'], ['heightCm', 'Height (cm)'], ['birthdate', 'Birthdate (YYYY-MM-DD)'], ['weird', 'Weirdest experience'], ['memory', 'Good times memory'], ['fact', 'True fact'], ['lie', 'Lie'], ['coffee', 'Coffee order'], ['firstDay', 'First-day story'], ['guilty', 'Guilty pleasure'], ['dreamTrip', 'Dream trip'], ['emojis', '3 emojis'], ['ownQ', 'Own question'], ['ownA', 'Own answer'], ['ownW1', 'Wrong 1'], ['ownW2', 'Wrong 2'], ['ownW3', 'Wrong 3']].map(([k, l]) => (
             <div key={k}><label className="label">{l}</label><input className="input" value={editSub[k] || ''} onChange={(e) => setEditSub({ ...editSub, [k]: e.target.value })} /></div>
           ))}
           {editSub.memes?.length > 0 && <div><p className="label">Memes (click to remove)</p><div className="flex gap-2">{editSub.memes.map((m, i) => <img key={i} src={m} alt="" className="w-16 h-16 rounded object-cover cursor-pointer hover:opacity-50" onClick={() => setEditSub({ ...editSub, memes: editSub.memes.filter((_, j) => j !== i) })} />)}</div></div>}

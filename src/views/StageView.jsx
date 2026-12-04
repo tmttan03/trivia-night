@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Eye, Maximize, Pause, Play, RotateCcw, Spark
 import { CategoryBadge, Confetti } from '../components/ui.jsx';
 import CaptionBattle from '../components/CaptionBattle.jsx';
 import { store, LIVE, resetGame } from '../lib/storage.js';
+import { addPoints, isIndividual, leaderboard } from '../lib/scoring.js';
 import ImpostorGame from '../components/ImpostorGame.jsx';
 import { ROUNDS, instructionFor } from '../lib/generator.js';
 import { sfx, setMuted } from '../lib/sound.js';
@@ -66,16 +67,17 @@ export default function StageView({ config, saveConfig }) {
     const awarded = stage.awarded || {};
     const key = `mc_${q.id}`;
     if (!awarded[key] && qAnswers.length && q.options?.length && !['caption', 'oneword', 'impostor'].includes(q.mode)) {
-      // Every team with at least one correct phone answer gets the question's points
-      const winners = new Set(qAnswers.filter((a) => a.captionId === q.answer).map((a) => players.find((p) => p.id === a.playerId)?.teamId).filter(Boolean));
+      // Every player with the correct answer scores (team mode: their team scores once)
       const pts = q.points || 100;
-      saveConfig({ ...config, teams: config.teams.map((t) => (winners.has(t.id) ? { ...t, score: t.score + pts } : t)), stage: { ...stage, index, revealed: true, awarded: { ...awarded, [key]: true } } });
+      const got = Object.fromEntries(qAnswers.filter((a) => a.captionId === q.answer).map((a) => [a.playerId, pts]));
+      saveConfig({ ...addPoints(config, players, got, { perTeamOnce: true }), stage: { ...stage, index, revealed: true, awarded: { ...awarded, [key]: true } } });
     } else setStage({ revealed: true });
   };
   const go = (d) => { const i = Math.max(0, Math.min(questions.length - 1, index + d)); sfx.whoosh(); setStage({ index: i, revealed: false, phase: 'idle' }); };
-  const award = (teamId, pts) => {
-    sfx.point(); setBumped(teamId + Date.now());
-    saveConfig({ ...config, teams: config.teams.map((t) => (t.id === teamId ? { ...t, score: t.score + pts } : t)) });
+  const award = (id, pts) => {
+    sfx.point(); setBumped(id + Date.now());
+    if (isIndividual(config)) saveConfig({ ...config, scores: { ...(config.scores || {}), [id]: (config.scores?.[id] || 0) + pts } });
+    else saveConfig({ ...config, teams: config.teams.map((t) => (t.id === id ? { ...t, score: t.score + pts } : t)) });
   };
   const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : rootRef.current?.requestFullscreen());
 
@@ -91,8 +93,8 @@ export default function StageView({ config, saveConfig }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const ranked = [...config.teams].sort((a, b) => b.score - a.score);
-  const rankOf = (id) => ranked.findIndex((t) => t.id === id);
+  const ranked = leaderboard(config, players);
+  const indiv = isIndividual(config);
   const medals = ['🥇', '🥈', '🥉'];
 
   if (!q) return <div className="p-10 text-center text-white/60">No questions yet — open the Host Forge and click <b className="text-neon">Auto-Generate Rounds</b>.</div>;
@@ -199,7 +201,7 @@ export default function StageView({ config, saveConfig }) {
                 {q.note && <p className="text-lg whitespace-pre-line"><span className="font-bold text-teal-300">{q.category === 'lore' || q.category === 'baby' ? '✨ Reveal: ' : '💡 Did you know? '}</span>{q.note}</p>}
               </div>
             )}
-            {isFinal && <p className="mt-6 text-center font-display text-3xl neon-title animate-pulse">🏁 That’s a wrap! Champions: {ranked[0]?.name}</p>}
+            {isFinal && <p className="mt-6 text-center font-display text-3xl neon-title animate-pulse">🏁 That’s a wrap! {indiv ? 'Champion' : 'Champions'}: {ranked[0]?.name}</p>}
           </div>
         )}
 
@@ -228,11 +230,12 @@ export default function StageView({ config, saveConfig }) {
 
       {/* SCOREBOARD */}
       <aside className="lg:w-80 card p-4 flex flex-col gap-3">
-        <h2 className="font-display text-xl text-center neon-title flex items-center justify-center gap-2"><Crown size={20} className="text-neon" />Scoreboard</h2>
-        {config.teams.map((t) => {
-          const r = rankOf(t.id);
+        <h2 className="font-display text-xl text-center neon-title flex items-center justify-center gap-2"><Crown size={20} className="text-neon" />{indiv ? 'Leaderboard' : 'Scoreboard'}</h2>
+        {indiv && ranked.length === 0 && <p className="text-center text-sm text-white/50">Players appear here as they join on their phones 📱</p>}
+        <div className="flex flex-col gap-2 overflow-y-auto max-h-[70vh] pr-1">
+        {ranked.map((t, r) => {
           return (
-            <div key={t.id} style={{ order: r }} className={`rounded-2xl p-3 border transition-all ${r === 0 && t.score > 0 ? 'border-neon bg-neon/10 animate-glow' : 'border-white/10 bg-black/30'}`}>
+            <div key={t.id} className={`rounded-2xl p-3 border transition-all ${r === 0 && t.score > 0 ? 'border-neon bg-neon/10 animate-glow' : 'border-white/10 bg-black/30'}`}>
               <div className="flex items-center gap-2">
                 <span className="text-xl w-7">{medals[r] || `#${r + 1}`}</span>
                 <span className="text-2xl">{t.emoji}</span>
@@ -249,7 +252,8 @@ export default function StageView({ config, saveConfig }) {
             </div>
           );
         })}
-        <div style={{ order: 99 }} className="flex items-center gap-2 text-xs text-white/50 mt-auto">Custom bonus <input type="number" className="input py-1" value={custom} onChange={(e) => setCustom(Number(e.target.value))} /></div>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-white/50 mt-auto">Custom bonus <input type="number" className="input py-1" value={custom} onChange={(e) => setCustom(Number(e.target.value))} /></div>
       </aside>
     </div>
   );

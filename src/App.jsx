@@ -52,6 +52,12 @@ export default function App() {
     }
     if (missing.length) store.saveConfig({ ...remoteConfig, lore: [...(remoteConfig.lore || []), ...missing.flatMap((k) => packs[k])], packs: { ...remoteConfig.packs, ...Object.fromEntries(missing.map((k) => [k, true])) } });
   }, [remoteConfig]);
+  // The trivia night has started once the host opens the Live Stage: lock submissions
+  useEffect(() => {
+    if (view === 'stage' && remoteConfig && sessionStorage.getItem('host-ok') === '1' && remoteConfig.settings?.submissionsOpen !== false) {
+      store.saveConfig({ ...remoteConfig, settings: { ...remoteConfig.settings, submissionsOpen: false } });
+    }
+  }, [view, remoteConfig]);
   const nav = (v) => { location.hash = v; setView(v); };
   const saveConfig = (c) => { setRemoteConfig(c); return store.saveConfig(c); };
 
@@ -89,7 +95,7 @@ export default function App() {
             </div>
           </div>
         ) : <>
-        {view === 'submit' && <SubmitView count={subs.length} />}
+        {view === 'submit' && <SubmitView count={subs.length} subs={subs} config={config} />}
         {view === 'play' && <PlayView config={config} />}
         {view === 'how' && <HowToView nav={nav} />}
         {view === 'host' && <PinGate><HostView subs={subs} config={config} saveConfig={saveConfig} goStage={() => nav('stage')} /></PinGate>}
