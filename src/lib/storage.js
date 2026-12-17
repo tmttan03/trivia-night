@@ -194,7 +194,8 @@ export async function botsWrite(qid, mode, players, existing, imp) {
   const bots = players.filter((p) => p.bot && (!imp || imp.players.includes(p.id)) && !existing.some((c) => c.playerId === p.id));
   await Promise.all(bots.map((b, i) => {
     let text = mode === 'oneword' ? BOT_WORDS[(i + qid.length) % BOT_WORDS.length] : BOT_CAPTIONS[(i + qid.length) % BOT_CAPTIONS.length];
-    if (imp) text = imp.impostorId === b.id ? ['Hmm, important', 'We use it daily', 'Kinda stressful', 'Team thing'][i % 4] : `${imp.word.split(' ')[0].slice(0, 3)}… ${['daily', 'yes!', 'classic', 'always'][i % 4]}`;
+    // Bot clues are generic for everyone (impostor included) so they never give the word or the impostor away
+    if (imp) text = ['Hmm, important', 'We use it daily', 'Kinda stressful', 'Team thing', 'So Pinoy', 'Love it', 'Classic', 'Every week'][(i + qid.length) % 8];
     return store.put(LIVE.captions, { id: `${qid}_${b.id}`, qid, playerId: b.id, playerName: b.name, teamId: b.teamId, text, order: Math.random() });
   }));
 }

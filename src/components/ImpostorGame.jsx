@@ -7,8 +7,6 @@ import { addPoints, isIndividual } from '../lib/scoring.js';
 import { IMPOSTOR_WORDS } from '../data/impostorWords.js';
 import { JoinCard } from './CaptionBattle.jsx';
 
-const RECENT = 12 * 3600e3;
-
 /** Find the Impostor: everyone gets a secret Halosoft word except one, who only gets a category hint. */
 export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
   const [players, setPlayers] = useState([]);
@@ -21,10 +19,12 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
   const st = config.stage || {};
   const imp = st.battleQid === q.id ? st.imp : null;
   const phase = imp ? st.phase : 'idle';
-  const active = players.filter((p) => Date.now() - (p.joinedAt || 0) < RECENT);
+  const active = players; // everyone in this session's lobby plays
   const gClues = useMemo(() => clues.filter((c) => c.qid === imp?.gid).sort((a, b) => a.order - b.order), [clues, imp?.gid]);
   const gVotes = votes.filter((v) => v.qid === imp?.gid);
-  const tally = (pid) => gVotes.filter((v) => v.captionId === pid).length;
+  // After the reveal, show the votes that were actually scored (late votes don't change the result)
+  const frozen = phase === 'results' ? imp?.tally : null;
+  const tally = (pid) => (frozen ? frozen[pid] || 0 : gVotes.filter((v) => v.captionId === pid).length);
   const team = (id) => config.teams.find((t) => t.id === id);
   const impostor = active.find((p) => p.id === imp?.impostorId) || players.find((p) => p.id === imp?.impostorId);
 
@@ -48,7 +48,8 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
       else if (imp.impostorId) pts[imp.impostorId] = 300;
       next = addPoints(config, players, pts);
     }
-    saveConfig({ ...next, stage: { ...st, phase: 'results', revealed: true, imp: { ...imp, caught }, awarded: { ...awarded, [imp.gid]: true } } });
+    const snap = Object.fromEntries(gClues.map((c) => [c.playerId, tally(c.playerId)]));
+    saveConfig({ ...next, stage: { ...st, phase: 'results', revealed: true, imp: { ...imp, caught, tally: awarded[imp.gid] ? imp.tally : snap }, awarded: { ...awarded, [imp.gid]: true } } });
     caught ? sfx.chime() : sfx.buzzer(); onCelebrate?.();
   };
 
@@ -58,7 +59,12 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
         <div className="grid md:grid-cols-2 gap-4 items-center">
           <JoinCard />
           <div className="text-center space-y-3">
-            <p className="text-white/80 text-lg">Everyone gets the same secret Halosoft word… <b className="text-rose-400">except one impostor</b> who only gets a hint. Describe the word in ONE clue, then find the faker!</p>
+            <ol className="text-left text-white/80 text-lg space-y-1 max-w-md mx-auto list-decimal list-inside">
+              <li>Everyone’s phone shows the <b className="text-neon">same secret word</b>.</li>
+              <li><b className="text-rose-400">One random player is the impostor</b>: their phone only shows a hint, not the word.</li>
+              <li>Everyone types <b>one short clue</b> about the word (don’t say the word itself!).</li>
+              <li>Read all the clues on screen and <b>vote for who’s faking it</b>.</li>
+            </ol>
             <p className="text-white/60"><Users className="inline" size={18} /> {active.length} players ready</p>
             <button className="btn-ghost text-xs" onClick={() => addBots(config.teams)}>🤖 Add 8 test bots</button><br />
             <button className="btn-gold text-xl px-8 py-4" onClick={start}><Search /> Deal the secret words!</button>
@@ -69,7 +75,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
       {phase === 'clue' && (
         <div className="text-center">
           <p className="font-display text-3xl text-neon animate-pulse">🤫 Check your phone & type ONE clue</p>
-          <p className="text-white/60 mt-1">Be specific enough to prove you know the word… but vague enough that the impostor can’t guess it.</p>
+          <p className="text-white/60 mt-1">Prove you know the word without saying it. Too obvious and the impostor will copy you; too vague and you’ll look like the impostor!</p>
           <p className="text-6xl font-display my-4">{gClues.length}<span className="text-white/40 text-2xl"> / {imp.players.length}</span></p>
           <div className="flex flex-wrap justify-center gap-2 mb-4">{gClues.map((c) => <span key={c.id} className="rounded-full bg-white/10 px-3 py-1 animate-pop">{team(c.teamId)?.emoji} {c.playerName} ✔</span>)}</div>
           {players.some((p) => p.bot) && <button className="btn-ghost text-sm mr-2" onClick={() => botsWrite(imp.gid, 'impostor', players, gClues, imp)}>🤖 Bots give clues</button>}
@@ -104,7 +110,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
           </div>
           {phase === 'vote' && players.some((p) => p.bot) && <button className="btn-ghost self-center text-sm" onClick={() => botsVote(imp.gid, players, gClues, true)}>🤖 Bots vote</button>}
           {phase === 'vote' && <button className="btn-gold self-center text-lg" onClick={results}><Trophy /> Reveal the impostor</button>}
-          {phase === 'results' && <p className="text-center text-xs text-white/50">Scoring: impostor caught → +100 to everyone who voted correctly · impostor escapes → +300 to the impostor.</p>}
+          {phase === 'results' && <p className="text-center text-xs text-white/50">Scoring: the impostor is caught when they get the most votes (no tie) → +100 to everyone who voted for them · otherwise the impostor escapes → +300 to the impostor.</p>}
           {phase === 'results' && <button className="btn-ghost self-center" onClick={start}><Vote size={16} /> Play another round</button>}
         </>
       )}

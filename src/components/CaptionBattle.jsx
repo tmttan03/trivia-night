@@ -34,7 +34,9 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
   const phase = active ? config.stage?.phase || 'idle' : 'idle';
   const mine = useMemo(() => captions.filter((c) => c.qid === q.id).sort((a, b) => a.order - b.order), [captions, q.id]);
   const qVotes = votes.filter((v) => v.qid === q.id);
-  const tally = (id) => qVotes.filter((v) => v.captionId === id).length;
+  // Once results are shown, vote counts are frozen to what was scored (late votes can't change the board)
+  const frozen = phase === 'results' ? config.stage?.tallies?.[q.id] : null;
+  const tally = (id) => (frozen ? frozen[id] || 0 : qVotes.filter((v) => v.captionId === id).length);
   const ranked = [...mine].sort((a, b) => tally(b.id) - tally(a.id));
   const team = (id) => config.teams.find((t) => t.id === id);
 
@@ -54,6 +56,8 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
   const showResults = () => {
     const awarded = config.stage?.awarded || {};
     let next = config;
+    const tallies = { ...(config.stage?.tallies || {}) };
+    if (!awarded[q.id]) tallies[q.id] = Object.fromEntries(mine.map((c) => [c.id, tally(c.id)]));
     if (!awarded[q.id] && ranked.length) {
       const pts = {};
       mine.forEach((c) => { pts[c.playerId] = (pts[c.playerId] || 0) + tally(c.id) * 100; });
@@ -61,7 +65,7 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
       if (top > 0) ranked.filter((c) => tally(c.id) === top).forEach((c) => { pts[c.playerId] = (pts[c.playerId] || 0) + 200; });
       next = addPoints(config, players, pts);
     }
-    saveConfig({ ...next, stage: { ...config.stage, phase: 'results', battleQid: q.id, revealed: true, awarded: { ...awarded, [q.id]: true } } });
+    saveConfig({ ...next, stage: { ...config.stage, phase: 'results', battleQid: q.id, revealed: true, tallies, awarded: { ...awarded, [q.id]: true } } });
     sfx.chime(); onCelebrate?.();
   };
 

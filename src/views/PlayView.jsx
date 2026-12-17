@@ -16,6 +16,10 @@ export default function PlayView({ config }) {
   const [votes, setVotes] = useState([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [lobby, setLobby] = useState([]);
+  useEffect(() => store.subscribeList(LIVE.players, setLobby), []);
+  const clean = name.trim().slice(0, 24);
+  const nameTaken = !!clean && (/^bot\b/i.test(clean) || lobby.some((p) => p.id !== me?.id && p.name.trim().toLowerCase() === clean.toLowerCase()));
 
   useEffect(() => store.subscribeList(LIVE.captions, setCaptions), []);
   useEffect(() => store.subscribeList(LIVE.votes, setVotes), []);
@@ -38,7 +42,7 @@ export default function PlayView({ config }) {
 
   const join = async () => {
     const indiv = isIndividual(config);
-    if (!name.trim() || (!indiv && !teamId)) return;
+    if (!name.trim() || nameTaken || (!indiv && !teamId)) return;
     const p = { id: me?.id || uid(), name: name.trim().slice(0, 24), teamId: indiv ? null : teamId, joinedAt: Date.now() };
     localStorage.setItem(ME_KEY, JSON.stringify(p));
     setMe(p);
@@ -50,12 +54,13 @@ export default function PlayView({ config }) {
       <div className="text-center"><Smartphone className="mx-auto text-neon mb-2" size={44} /><h2 className="font-display text-3xl neon-title">Join the Game</h2>
         <p className="text-white/60 text-sm">{isIndividual(config) ? 'Enter your name. Every point you earn is yours!' : 'Pick your name and team.'} You’ll answer and vote from here.</p></div>
       {!isShared && <p className="text-xs text-neon bg-neon/10 rounded-xl p-3">Demo mode: phone play only works between tabs on this device until the host connects Supabase.</p>}
-      <div><label className="label">Your name</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Migs" /></div>
+      <div><label className="label">Your name</label><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Migs" />
+        {nameTaken && <p className="text-rose-300 text-sm mt-1">That name is already taken. Try adding your last initial.</p>}</div>
       {!isIndividual(config) && <div><label className="label">Your team</label>
         <div className="grid grid-cols-2 gap-2">{config.teams.map((t) => (
           <button key={t.id} onClick={() => setTeamId(t.id)} className={`btn py-3 ${teamId === t.id ? 'bg-electric text-white ring-2 ring-neon' : 'bg-white/5'}`}>{t.emoji} {t.name}</button>
         ))}</div></div>}
-      <button className="btn-gold w-full py-3 text-lg" onClick={join} disabled={!name.trim() || (!isIndividual(config) && !teamId)}>Let’s go! 🚀</button>
+      <button className="btn-gold w-full py-3 text-lg" onClick={join} disabled={!name.trim() || nameTaken || (!isIndividual(config) && !teamId)}>Let’s go! 🚀</button>
     </div>
   );
 
@@ -204,12 +209,17 @@ function McAnswer({ q, me, votes, revealed }) {
 
 function MatchAnswer({ q, me, votes, revealed }) {
   const mine = votes.find((v) => v.qid === `mc_${q.id}` && v.playerId === me.id);
-  const picks = mine?.picks || {};
+  // Keep picks locally so quick taps don't overwrite each other while the server catches up
+  const [local, setLocal] = useState(null);
+  useEffect(() => { setLocal(null); }, [q.id]);
+  const picks = local || mine?.picks || {};
+  const [zoom, setZoom] = useState(null);
   const choose = (i, name) => {
     if (revealed) return;
     const next = { ...picks, [i]: name };
     // a name can only be used once: clear it from any other baby
     Object.keys(next).forEach((k) => { if (Number(k) !== i && next[k] === name) delete next[k]; });
+    setLocal(next);
     store.put(LIVE.votes, { id: `mc_${q.id}_${me.id}`, qid: `mc_${q.id}`, playerId: me.id, picks: next });
   };
   const done = q.items.filter((_, i) => picks[i]).length;
@@ -217,12 +227,12 @@ function MatchAnswer({ q, me, votes, revealed }) {
   return (
     <div className="space-y-3 animate-pop">
       <p className="text-white/90 text-lg">{q.prompt}</p>
-      <p className="text-xs text-white/50">{revealed ? '' : `Matched ${done}/${q.items.length}. Pick one for each; you can change until the reveal.`}</p>
+      <p className="text-xs text-white/50">{revealed ? '' : `Matched ${done}/${q.items.length}. Tap a photo to see it bigger. Each name can be used once; you can change until the reveal.`}</p>
       {q.items.map((it, i) => (
         <div key={i} className={`rounded-2xl p-3 border-2 ${revealed ? (picks[i] === it.answer ? 'border-teal-300 bg-teal-500/10' : 'border-rose-500/60 bg-rose-500/10') : 'border-white/10 bg-black/30'}`}>
           <div className="flex items-center gap-3 mb-2">
             {it.photo
-              ? <img src={it.photo} alt="" className="w-14 h-14 rounded-full object-cover border-2 border-neon" style={{ filter: revealed ? 'none' : 'blur(3px)' }} />
+              ? <button type="button" onClick={() => setZoom(it.photo)} className="shrink-0"><img src={it.photo} alt={`baby ${String.fromCharCode(65 + i)}`} className="w-24 h-24 rounded-2xl object-cover border-2 border-neon" /></button>
               : <span className="font-bold text-lg flex-1">{it.label}</span>}
             <span className="font-display text-2xl text-neon">{String.fromCharCode(65 + i)}</span>
             {revealed && <span className="ml-auto text-sm">{picks[i] === it.answer ? '✅' : `❌ ${it.answer}`}</span>}
@@ -236,6 +246,7 @@ function MatchAnswer({ q, me, votes, revealed }) {
         </div>
       ))}
       {revealed && <p className="text-center font-bold text-teal-300">You matched {correct}/{q.items.length}! +{correct * (q.points || 100)} points</p>}
+      {zoom && <div className="fixed inset-0 z-50 bg-black/90 grid place-items-center p-4" onClick={() => setZoom(null)}><img src={zoom} alt="" className="max-w-full max-h-[85vh] rounded-2xl" /><p className="absolute bottom-6 text-white/60 text-sm">Tap to close</p></div>}
     </div>
   );
 }

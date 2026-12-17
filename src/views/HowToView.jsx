@@ -10,7 +10,7 @@ const Step = ({ n, title, children }) => (
 
 const ROUNDS = [
   ['☕', 'Ice Breaker Warm-Up', 'Coffee, hiking, anime/Japan, travel, quick math and English brain-teasers.'],
-  ['👶', "Sino 'To? (Baby Edition)", 'A blurry, zoomed-in baby photo slowly gets clearer. Guess which teammate it is!'],
+  ['👶', "Sino 'To? (Baby Edition)", 'All the baby photos appear at once. Match each baby to the right teammate on your phone!'],
   ['🏆', 'Halosoft Lore & Weirdest Moments', 'Inside jokes, memes, “whose story is this?”, and questions written by teammates.'],
   ['🕵️', 'Two Truths & One Lie', 'Three statements about a teammate. Spot the lie.'],
   ['📏', 'Sukatan Showdown', 'Who’s the tallest? Who’s the most fun-sized? Guess the heights.'],

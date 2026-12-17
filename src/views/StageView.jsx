@@ -240,7 +240,7 @@ export default function StageView({ config, saveConfig }) {
                     <div key={i} className="flex flex-col items-center gap-2 animate-pop" style={{ animationDelay: `${i * 0.1}s` }}>
                       {it.photo ? (
                         <div className="relative w-36 h-36 md:w-44 md:h-44 rounded-full overflow-hidden border-4 border-neon shadow-xl shadow-neon/20">
-                          <img src={it.photo} alt={`baby ${i + 1}`} className="w-full h-full object-cover transition-all duration-[1500ms] ease-out" style={obscure()} />
+                          <img src={it.photo} alt={`baby ${i + 1}`} className="w-full h-full object-cover" />
                           <span className="absolute top-1 left-1/2 -translate-x-1/2 font-display text-2xl bg-black/60 rounded-full w-10 h-10 grid place-items-center">{String.fromCharCode(65 + i)}</span>
                         </div>
                       ) : (
@@ -295,7 +295,7 @@ export default function StageView({ config, saveConfig }) {
           <button className={running ? 'btn-ghost' : 'btn-teal'} onClick={() => { sfx.unlock(); setIntro(false); setRunning(!running); }}>{running ? <Pause size={16} /> : <Play size={16} />}{running ? 'Pause' : 'Start timer'}</button>
           <button className="btn-ghost" onClick={() => { setRunning(false); setLeft(duration); }}><RotateCcw size={16} /></button>
           <div className="flex gap-1">{[15, 30, 45].map((s) => <button key={s} className={`btn px-2 py-1 text-sm ${duration === s ? 'bg-neon text-black' : 'bg-white/5'}`} onClick={() => { setDuration(s); setLeft(s); setRunning(false); }}><Timer size={12} />{s}s</button>)}</div>
-          {(q.photo || q.image || q.type === 'match') && !revealed && (
+          {(q.photo || q.image) && q.type !== 'match' && !revealed && (
             <>
               <button className="btn-ghost" onClick={() => { setLevel((l) => Math.min(3, l + 1)); sfx.whoosh(); }} disabled={level === 3}><ZoomIn size={16} />Clearer ({level}/3)</button>
               <button className="btn-ghost p-2" title="Hide again" onClick={() => setLevel(0)}><RotateCcw size={14} /></button>

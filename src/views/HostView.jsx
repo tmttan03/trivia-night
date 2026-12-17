@@ -8,6 +8,7 @@ import { store, uid, isShared, addBots, removeBots, resetGame, deleteSession, se
 import { DEMO_TEAMMATES } from '../data/seed.js';
 import { defaultConfig } from '../data/seed.js';
 import { playUrl, qrSrc } from '../components/CaptionBattle.jsx';
+import PhotoAdjuster from '../components/PhotoAdjuster.jsx';
 
 const TABS = [
   ['subs', 'Submissions', Users], ['bank', 'Ice Breakers & Lore', Library], ['custom', 'Custom & Awards', Trophy],
@@ -18,6 +19,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
   const [tab, setTab] = useState('subs');
   const [edit, setEdit] = useState(null); // { list, item }
   const [editSub, setEditSub] = useState(null);
+  const [adjust, setAdjust] = useState(false);
   const [flash, setFlash] = useState('');
   const fileRef = useRef();
   const toast = (m) => { setFlash(m); setTimeout(() => setFlash(''), 2500); };
@@ -138,6 +140,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
             toast('🧪 Test feed loaded: 10 demo teammates + 8 bot players. Now pick a Quick Show!');
           }}>🧪 Load Test Feed</button>
           <button className="btn-gold" onClick={openBuilder}>🎛️ Build My Game</button>
+          <button className="btn-ghost" onClick={() => setAdjust(true)} title="Crop or zoom baby photos without seeing whose they are">👶 Adjust baby photos</button>
           <button className={`btn ${shield ? 'bg-electric text-white' : 'bg-white/5'}`} onClick={toggleShield} title="Blur other people's photos and answers so you can play too">{shield ? '🙈 Spoiler shield ON' : '👀 Showing answers'}</button>
           <button className="btn-teal" onClick={() => quickShow(5)} title="Random lineup, ~5 minutes">🎲 Quick Show · 5 min</button>
           <button className="btn-teal" onClick={() => quickShow(10)} title="Random lineup, ~10 minutes">🎲 Quick Show · 10 min</button>
@@ -374,12 +377,14 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
         </>}
       </Modal>
 
+      <PhotoAdjuster open={adjust} onClose={() => setAdjust(false)} subs={subs} config={config} saveConfig={saveConfig} />
+
       <Modal open={!!editSub} onClose={() => setEditSub(null)} title="Edit submission">
         {editSub && <div className="space-y-3">
           <div className="flex items-center gap-4">
             {editSub.photo ? <img src={editSub.photo} className="w-24 h-24 rounded-full object-cover" alt="" /> : <div className="w-24 h-24 rounded-full bg-white/10" />}
-            <label className="btn-ghost cursor-pointer">Replace photo<input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const { dataUrl } = await compressImage(f); setEditSub({ ...editSub, photo: dataUrl }); } }} /></label>
-            {editSub.photo && <button className="btn-ghost" onClick={() => setEditSub({ ...editSub, photo: '' })}>Remove</button>}
+            <label className="btn-ghost cursor-pointer">Replace photo<input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const { dataUrl } = await compressImage(f); setEditSub({ ...editSub, photo: dataUrl, photoOriginal: undefined, photoCrop: undefined }); } }} /></label>
+            {editSub.photo && <button className="btn-ghost" onClick={() => setEditSub({ ...editSub, photo: '', photoOriginal: undefined, photoCrop: undefined })}>Remove</button>}
           </div>
           {[['fullName', 'Full name'], ['nickname', 'Nickname'], ['team', 'Team / Dept'], ['email', 'Email'], ['heightCm', 'Height (cm)'], ['birthdate', 'Birthdate (YYYY-MM-DD)'], ['weird', 'Weirdest experience'], ['memory', 'Good times memory'], ['fact', 'True fact'], ['lie', 'Lie'], ['coffee', 'Coffee order'], ['firstDay', 'First-day story'], ['guilty', 'Guilty pleasure'], ['dreamTrip', 'Dream trip'], ['emojis', '3 emojis'], ['ownQ', 'Own question'], ['ownA', 'Own answer'], ['ownW1', 'Wrong 1'], ['ownW2', 'Wrong 2'], ['ownW3', 'Wrong 3']].map(([k, l]) => (
             <div key={k}><label className="label">{l}</label><input className="input" value={editSub[k] || ''} onChange={(e) => setEditSub({ ...editSub, [k]: e.target.value })} /></div>
