@@ -2,7 +2,7 @@ import { uiAlert, uiConfirm, uiPrompt } from '../lib/dialog.jsx';
 import React, { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Pencil, Plus, Trash2, Upload, Wand2, RotateCcw, Users, Library, Trophy, ListOrdered, Settings } from 'lucide-react';
 import { CategoryBadge, Modal, QuestionEditor, Spoiler } from '../components/ui.jsx';
-import { generateRounds, generateQuickShow, generateCustom, segmentAvailability, SEGMENTS, estimateSeconds, ROUNDS } from '../lib/generator.js';
+import { generateRounds, generateQuickShow, generateCustom, syncSubmissions, segmentAvailability, SEGMENTS, estimateSeconds, ROUNDS } from '../lib/generator.js';
 import { compressImage } from '../lib/image.js';
 import { store, uid, isShared, addBots, removeBots, resetGame, deleteSession, sessionUrl, GAME_ID, leaveSession } from '../lib/storage.js';
 import { DEMO_TEAMMATES } from '../data/seed.js';
@@ -45,7 +45,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
     if (!chosen.length) return toast('Pick at least one game.');
     if (config.rounds.length && !(await uiConfirm('Replace the current lineup with your custom game?'))) return;
     const rounds = generateCustom(config, subs, chosen, { shuffleOrder: builder.shuffleOrder });
-    await saveConfig({ ...config, rounds, settings: { ...config.settings, builder: { picks: builder.picks, shuffleOrder: builder.shuffleOrder } }, stage: { index: 0, revealed: false, phase: 'idle' } });
+    await saveConfig({ ...config, rounds, settings: { ...config.settings, builtAt: Date.now(), builder: { picks: builder.picks, shuffleOrder: builder.shuffleOrder } }, stage: { index: 0, revealed: false, phase: 'idle' } });
     setBuilder(null); setTab('rounds');
     toast(`🎛️ Custom game ready: ${rounds.length} items, ~${Math.round(rounds.reduce((t, q) => t + estimateSeconds(q), 0) / 60)} min`);
   };
@@ -55,6 +55,14 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
   // Section controls in Game Rounds (by segment when built from the builder/quick show, else by round)
   const sectionOf = (q) => (q.seg ? q.seg.replace(/\d+$/, '') : `r${q.round}`);
   const toggleSection = (key, on) => saveConfig({ ...config, rounds: config.rounds.map((q) => (sectionOf(q) === key ? { ...q, enabled: on } : q)) });
+  // A built lineup is a snapshot: find submissions added since, and pull them into the sections already in the game
+  const pending = config.rounds.length ? syncSubmissions(config.rounds, subs, config.settings.builtAt).added : 0;
+  const pullSubmissions = async () => {
+    const { rounds, added } = syncSubmissions(config.rounds, subs, config.settings.builtAt);
+    if (!added) return toast('Everything submitted is already in the game.');
+    await saveConfig({ ...config, rounds, settings: { ...config.settings, builtAt: Date.now() } });
+    toast(`📥 Added ${added} new submission item${added === 1 ? '' : 's'} to the game`);
+  };
   const removeSection = async (key, label) => { if (await uiConfirm(`Remove the whole “${label}” section from this game?`)) saveConfig({ ...config, rounds: config.rounds.filter((q) => sectionOf(q) !== key) }); };
 
   const updList = (list, fn) => saveConfig({ ...config, [list]: fn(config[list]) });
@@ -70,7 +78,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
   const generate = async () => {
     if (config.rounds.length && !(await uiConfirm('Regenerate all rounds? This replaces the current round list (scores are kept).'))) return;
     const rounds = generateRounds(config, subs);
-    saveConfig({ ...config, rounds, stage: { index: 0, revealed: false } });
+    saveConfig({ ...config, rounds, settings: { ...config.settings, builtAt: Date.now() }, stage: { index: 0, revealed: false } });
     toast(`⚡ Generated ${rounds.length} questions across ${new Set(rounds.map((r) => r.round)).size} rounds!`);
     setTab('rounds');
   };
@@ -78,7 +86,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
   const quickShow = async (min) => {
     if (config.rounds.length && !(await uiConfirm(`Replace the current lineup with a random ${min}-minute Quick Show?`))) return;
     const rounds = generateQuickShow(config, subs, min);
-    saveConfig({ ...config, rounds, settings: { ...config.settings, timer: 15 }, stage: { index: 0, revealed: false, phase: 'idle' } });
+    saveConfig({ ...config, rounds, settings: { ...config.settings, timer: 15, builtAt: Date.now() }, stage: { index: 0, revealed: false, phase: 'idle' } });
     toast(`🎲 Quick Show ready: ${rounds.length} items, ~${Math.round(rounds.reduce((t, q) => t + estimateSeconds(q), 0) / 60)} min. Timer set to 15s.`);
     setTab('rounds');
   };
@@ -210,6 +218,12 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
       {tab === 'rounds' && (
         config.rounds.length === 0 ? <p className="card p-6 text-center text-white/50">Click <b className="text-neon">Auto-Generate Rounds</b> to build the game from submissions + the question bank.</p> : (
           <div className="space-y-6">
+            {pending > 0 && (
+              <div className="card p-3 border-neon flex flex-wrap items-center gap-3">
+                <p className="text-sm flex-1">📥 {pending} new submission item{pending === 1 ? '' : 's'} (baby photos, stories, coffee orders, memes…) {pending === 1 ? "isn't" : "aren't"} in this game yet.</p>
+                <button className="btn-gold text-sm" onClick={pullSubmissions}>🔄 Add new submissions</button>
+              </div>
+            )}
             {[...new Set(config.rounds.map(sectionOf))].map((key) => {
               const items = config.rounds.map((q, i) => ({ q, i })).filter(({ q }) => sectionOf(q) === key);
               const seg = SEGMENTS.find((sg) => sg.key === key);

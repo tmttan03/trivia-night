@@ -38,7 +38,8 @@ function choicesFor(correct, pool, n = 4) {
 }
 
 /** Transform bank + submissions into ordered playable questions. */
-export function generateRounds({ icebreakers, lore, custom }, submissions) {
+export function generateRounds({ icebreakers, lore, custom }, submissions, { all = false } = {}) {
+  const cap = (n) => (all ? Infinity : n);
   const names = submissions.map(nameOf);
   const out = [];
 
@@ -71,7 +72,7 @@ export function generateRounds({ icebreakers, lore, custom }, submissions) {
     prompt: `Whose weirdest Halosoft moment is this?\n“${s.weird.trim()}”`,
     answer: nameOf(s), options: choicesFor(nameOf(s), names), note: s.memory ? `Bonus memory: “${s.memory}”` : '', enabled: true,
   }));
-  shuffle(submissions.filter((s) => s.memory?.trim())).slice(0, 6).forEach((s) => out.push({
+  shuffle(submissions.filter((s) => s.memory?.trim())).slice(0, cap(6)).forEach((s) => out.push({
     id: uid(), round: 3, category: 'lore', type: 'mc', points: 100,
     prompt: `Who shared this “good times” memory?\n“${s.memory.trim()}”`,
     answer: nameOf(s), options: choicesFor(nameOf(s), names), note: '', enabled: true,
@@ -90,7 +91,7 @@ export function generateRounds({ icebreakers, lore, custom }, submissions) {
     ['dreamTrip', '✈️ Whose dream destination is this?', 'travel'],
   ];
   WHOSE.forEach(([k, label, category]) => {
-    shuffle(submissions.filter((s) => s[k]?.trim())).slice(0, 4).forEach((s) => out.push({
+    shuffle(submissions.filter((s) => s[k]?.trim())).slice(0, cap(4)).forEach((s) => out.push({
       id: uid(), round: 3, category, type: 'mc', points: 100,
       prompt: `${label}\n“${s[k].trim()}”`, answer: nameOf(s), options: choicesFor(nameOf(s), names), note: '', enabled: true,
     }));
@@ -264,7 +265,9 @@ export function generateCustom(config, submissions, picks, { shuffleOrder = fals
   list.forEach(({ key, count }) => {
     const sg = SEGMENTS.find((x) => x.key === key);
     if (!sg || !count) return;
-    shuffle(all.filter((q) => sg.pick(q) && !used.has(q))).slice(0, count).forEach((q, i) => {
+    // Baby Match always uses every submitted photo (photos are split into boards of up to 6)
+    const pool = all.filter((q) => sg.pick(q) && !used.has(q));
+    (key === 'baby' ? pool : shuffle(pool).slice(0, count)).forEach((q, i) => {
       used.add(q);
       show.push({ ...q, id: uid(), seg: `${key}${show.length}`, intro: i === 0 });
     });
@@ -276,3 +279,57 @@ export function generateCustom(config, submissions, picks, { shuffleOrder = fals
 export const normalizeQ = (q) => (q && q.type === 'photo' && q.photo
   ? { ...q, type: 'match', points: q.points === 200 ? 100 : q.points, items: [{ photo: q.photo, answer: q.answer }], answer: '', note: q.note || '+100 for a correct match 👶' }
   : q);
+
+/** Every question that comes from teammate submissions (no question-bank items), uncapped. */
+export const submissionQuestions = (submissions) => generateRounds({ icebreakers: [], lore: [], custom: [] }, submissions, { all: true });
+
+/** Identity used to tell whether a submission question is already in a lineup. */
+export const subKey = (q) => (q.round === 2 && (q.type === 'match' || q.type === 'photo') ? 'baby'
+  : q.type === 'match' ? `board:${q.prompt}`
+  : q.mode === 'caption' ? `cap:${q.image}`
+  : `q:${q.prompt}`);
+const itemSig = (q) => (q.items ? q.items.map((it) => it.photo || `${it.label}=${it.answer}`) : q.photo ? [q.photo] : []);
+
+/**
+ * Bring a built lineup up to date with submissions sent (or edited) after it was built (`since`):
+ * add their questions to the sections already in the game, and rebuild the baby boards so every photo is in.
+ * Sections the host left out stay out. Returns { rounds, added }.
+ */
+export function syncSubmissions(rounds, submissions, since) {
+  const fresh = submissionQuestions(submissions);
+  const newer = since ? submissionQuestions(submissions.filter((s) => (s.updatedAt || s.createdAt || 0) > since)) : [];
+  const segOf = (q) => SEGMENTS.find((sg) => sg.pick(q))?.key;
+  const sameSection = (a, b) => (a.seg ? a.seg.replace(/\d+$/, '') === segOf(b) : a.round === b.round);
+  let out = [...rounds];
+  let added = 0;
+
+  // Matching boards: rebuild the whole group when its pairs differ
+  // (baby photos only; the other boards are a deliberate sample of up to 6 teammates)
+  const groups = fresh.some((q) => subKey(q) === 'baby') ? ['baby'] : [];
+  groups.forEach((key) => {
+    const at = out.findIndex((q) => subKey(q) === key);
+    if (at < 0) return;
+    const have = new Set(out.filter((q) => subKey(q) === key).flatMap(itemSig));
+    const want = fresh.filter((q) => subKey(q) === key);
+    const wantSig = want.flatMap(itemSig);
+    if (wantSig.length === have.size && wantSig.every((x) => have.has(x))) return;
+    const old = out[at];
+    const seg = old.seg ? old.seg.replace(/\d+$/, '') : null;
+    const boards = want.map((q, i) => ({ ...q, ...(seg ? { seg: `${seg}${at}`, intro: i === 0 && !!old.intro } : {}) }));
+    out = out.filter((q) => subKey(q) !== key);
+    out.splice(at, 0, ...boards);
+    added += wantSig.filter((x) => !have.has(x)).length;
+  });
+
+  // Single questions: append new ones at the end of their section
+  const inGame = new Set(out.map(subKey));
+  newer.filter((q) => q.type !== 'match' && !inGame.has(subKey(q))).forEach((q) => {
+    let last = -1;
+    out.forEach((x, i) => { if (sameSection(x, q)) last = i; });
+    if (last < 0) return;
+    const ref = out[last];
+    out.splice(last + 1, 0, { ...q, ...(ref.seg ? { seg: ref.seg, intro: false } : {}) });
+    added += 1;
+  });
+  return { rounds: out, added };
+}
