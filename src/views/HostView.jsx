@@ -41,7 +41,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
     setBuilder({ picks, shuffleOrder: !!saved?.shuffleOrder, avail: segmentAvailability(config, subs) });
   };
   const buildGame = async () => {
-    const chosen = builder.picks.filter((p) => p.on && p.count > 0);
+    const chosen = builder.picks.filter((p) => p.on);
     if (!chosen.length) return toast('Pick at least one game.');
     if (config.rounds.length && !(await uiConfirm('Replace the current lineup with your custom game?'))) return;
     const rounds = generateCustom(config, subs, chosen, { shuffleOrder: builder.shuffleOrder });
@@ -56,9 +56,9 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
   const sectionOf = (q) => (q.seg ? q.seg.replace(/\d+$/, '') : `r${q.round}`);
   const toggleSection = (key, on) => saveConfig({ ...config, rounds: config.rounds.map((q) => (sectionOf(q) === key ? { ...q, enabled: on } : q)) });
   // A built lineup is a snapshot: find submissions added since, and pull them into the sections already in the game
-  const pending = config.rounds.length ? syncSubmissions(config.rounds, subs, config.settings.builtAt).added : 0;
+  const pending = config.rounds.length ? syncSubmissions(config.rounds, subs).added : 0;
   const pullSubmissions = async () => {
-    const { rounds, added } = syncSubmissions(config.rounds, subs, config.settings.builtAt);
+    const { rounds, added } = syncSubmissions(config.rounds, subs);
     if (!added) return toast('Everything submitted is already in the game.');
     await saveConfig({ ...config, rounds, settings: { ...config.settings, builtAt: Date.now() } });
     toast(`📥 Added ${added} new submission item${added === 1 ? '' : 's'} to the game`);
@@ -77,7 +77,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
 
   const generate = async () => {
     if (config.rounds.length && !(await uiConfirm('Regenerate all rounds? This replaces the current round list (scores are kept).'))) return;
-    const rounds = generateRounds(config, subs);
+    const rounds = generateRounds(config, subs, { all: true });
     saveConfig({ ...config, rounds, settings: { ...config.settings, builtAt: Date.now() }, stage: { index: 0, revealed: false } });
     toast(`⚡ Generated ${rounds.length} questions across ${new Set(rounds.map((r) => r.round)).size} rounds!`);
     setTab('rounds');
@@ -220,8 +220,8 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
           <div className="space-y-6">
             {pending > 0 && (
               <div className="card p-3 border-neon flex flex-wrap items-center gap-3">
-                <p className="text-sm flex-1">📥 {pending} new submission item{pending === 1 ? '' : 's'} (baby photos, stories, coffee orders, memes…) {pending === 1 ? "isn't" : "aren't"} in this game yet.</p>
-                <button className="btn-gold text-sm" onClick={pullSubmissions}>🔄 Add new submissions</button>
+                <p className="text-sm flex-1">📥 {pending} submission item{pending === 1 ? '' : 's'} (baby photos, stories, coffee orders, memes…) {pending === 1 ? "isn't" : "aren't"} in this game yet.</p>
+                <button className="btn-gold text-sm" onClick={pullSubmissions}>🔄 Add all submissions</button>
               </div>
             )}
             {[...new Set(config.rounds.map(sectionOf))].map((key) => {
@@ -357,7 +357,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
 
       <Modal open={!!builder} onClose={() => setBuilder(null)} title="🎛️ Build My Game" wide>
         {builder && <div className="space-y-3">
-          <p className="text-sm text-white/60">Tick the games you want, set how many of each, and use the arrows to set the order. Each game opens with an instruction card.</p>
+          <p className="text-sm text-white/60">Tick the games you want and use the arrows to set the order. Every question of each game goes in. Hide the ones you don't want in Game Rounds (👁 button). Each game opens with an instruction card.</p>
           {builder.picks.map((p, i) => {
             const sg = SEGMENTS.find((x) => x.key === p.key); if (!sg) return null;
             const avail = builder.avail[p.key] || 0;
@@ -370,15 +370,14 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
                 <label className="flex items-center gap-3 flex-1 cursor-pointer">
                   <input type="checkbox" className="w-5 h-5 accent-yellow-400" checked={p.on} disabled={!avail} onChange={(e) => setPick(i, { on: e.target.checked })} />
                   <span className="text-2xl">{sg.emoji}</span>
-                  <span><span className="font-bold">{sg.label}</span><br /><span className="text-xs text-white/50">{avail ? `${avail} available` : 'Nothing available yet (needs submissions or questions)'}</span></span>
+                  <span><span className="font-bold">{sg.label}</span><br /><span className="text-xs text-white/50">{avail ? `${avail} question${avail === 1 ? '' : 's'}` : 'Nothing available yet (needs submissions or questions)'}</span></span>
                 </label>
-                <input type="number" min="1" max={Math.min(sg.max, avail || 1)} className="input w-20 text-center" value={p.count} disabled={!p.on || !avail} onChange={(e) => setPick(i, { count: Math.max(1, Math.min(Number(e.target.value) || 1, sg.max)) })} />
               </div>
             );
           })}
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={builder.shuffleOrder} onChange={(e) => setBuilder({ ...builder, shuffleOrder: e.target.checked })} /> 🎲 Shuffle the order of the games (Jackbox-style surprise)</label>
           <div className="flex items-center justify-between gap-3 pt-2">
-            <p className="text-sm text-white/60">≈ {builder.picks.filter((p) => p.on && (builder.avail[p.key] || 0)).reduce((t, p) => t + Math.min(p.count, builder.avail[p.key]), 0)} items</p>
+            <p className="text-sm text-white/60">≈ {builder.picks.filter((p) => p.on && (builder.avail[p.key] || 0)).reduce((t, p) => t + builder.avail[p.key], 0)} items</p>
             <button className="btn-gold" onClick={buildGame}>🎛️ Build this game</button>
           </div>
         </div>}

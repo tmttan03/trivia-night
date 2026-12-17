@@ -252,22 +252,22 @@ export const SEGMENTS = [
 
 /** How many items each segment can offer right now (depends on submissions and the question bank). */
 export function segmentAvailability(config, submissions) {
-  const all = generateRounds(config, submissions).filter((q) => q.enabled !== false);
+  const all = generateRounds(config, submissions, { all: true }).filter((q) => q.enabled !== false);
   return Object.fromEntries(SEGMENTS.map((sg) => [sg.key, all.filter(sg.pick).length]));
 }
 
 /** Build a lineup from the host's picks: [{ key, count }] in the order given. */
 export function generateCustom(config, submissions, picks, { shuffleOrder = false } = {}) {
-  const all = generateRounds(config, submissions).filter((q) => q.enabled !== false);
+  // Every question of each chosen game goes in; the host hides the ones they don't want in Game Rounds
+  const all = generateRounds(config, submissions, { all: true }).filter((q) => q.enabled !== false);
   const used = new Set();
   const list = shuffleOrder ? shuffle(picks) : picks;
   const show = [];
-  list.forEach(({ key, count }) => {
+  list.forEach(({ key }) => {
     const sg = SEGMENTS.find((x) => x.key === key);
-    if (!sg || !count) return;
-    // Baby Match always uses every submitted photo (photos are split into boards of up to 6)
+    if (!sg) return;
     const pool = all.filter((q) => sg.pick(q) && !used.has(q));
-    (key === 'baby' ? pool : shuffle(pool).slice(0, count)).forEach((q, i) => {
+    (key === 'baby' ? pool : shuffle(pool)).forEach((q, i) => {
       used.add(q);
       show.push({ ...q, id: uid(), seg: `${key}${show.length}`, intro: i === 0 });
     });
@@ -291,13 +291,12 @@ export const subKey = (q) => (q.round === 2 && (q.type === 'match' || q.type ===
 const itemSig = (q) => (q.items ? q.items.map((it) => it.photo || `${it.label}=${it.answer}`) : q.photo ? [q.photo] : []);
 
 /**
- * Bring a built lineup up to date with submissions sent (or edited) after it was built (`since`):
- * add their questions to the sections already in the game, and rebuild the baby boards so every photo is in.
+ * Make sure every submission is in a built lineup: add each submission question that isn't in the game yet
+ * to its section (if that section is in the game), and rebuild the baby boards so every photo is in.
  * Sections the host left out stay out. Returns { rounds, added }.
  */
-export function syncSubmissions(rounds, submissions, since) {
+export function syncSubmissions(rounds, submissions) {
   const fresh = submissionQuestions(submissions);
-  const newer = since ? submissionQuestions(submissions.filter((s) => (s.updatedAt || s.createdAt || 0) > since)) : [];
   const segOf = (q) => SEGMENTS.find((sg) => sg.pick(q))?.key;
   const sameSection = (a, b) => (a.seg ? a.seg.replace(/\d+$/, '') === segOf(b) : a.round === b.round);
   let out = [...rounds];
@@ -323,7 +322,7 @@ export function syncSubmissions(rounds, submissions, since) {
 
   // Single questions: append new ones at the end of their section
   const inGame = new Set(out.map(subKey));
-  newer.filter((q) => q.type !== 'match' && !inGame.has(subKey(q))).forEach((q) => {
+  fresh.filter((q) => q.type !== 'match' && !inGame.has(subKey(q))).forEach((q) => {
     let last = -1;
     out.forEach((x, i) => { if (sameSection(x, q)) last = i; });
     if (last < 0) return;
