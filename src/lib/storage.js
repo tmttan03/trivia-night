@@ -192,8 +192,13 @@ export async function addBots(teams) {
 export async function removeBots() { await Promise.all(BOT_NAMES.map((_, i) => store.remove(LIVE.players, `bot${i}`))); }
 export async function botsWrite(qid, mode, players, existing, imp) {
   const bots = players.filter((p) => p.bot && (!imp || imp.players.includes(p.id)) && !existing.some((c) => c.playerId === p.id));
+  // Bots never repeat a caption someone already wrote for this meme
+  const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const taken = new Set(existing.map((c) => norm(c.text)));
+  const bank = (mode === 'oneword' ? BOT_WORDS : BOT_CAPTIONS);
+  const free = [...bank.slice(qid.length % bank.length), ...bank.slice(0, qid.length % bank.length)].filter((t) => !taken.has(norm(t)));
   await Promise.all(bots.map((b, i) => {
-    let text = mode === 'oneword' ? BOT_WORDS[(i + qid.length) % BOT_WORDS.length] : BOT_CAPTIONS[(i + qid.length) % BOT_CAPTIONS.length];
+    let text = free[i] || `${bank[i % bank.length]} (${b.name})`;
     // Bot clues are generic for everyone (impostor included) so they never give the word or the impostor away
     if (imp) text = ['Hmm, important', 'We use it daily', 'Kinda stressful', 'Team thing', 'So Pinoy', 'Love it', 'Classic', 'Every week'][(i + qid.length) % 8];
     return store.put(LIVE.captions, { id: `${qid}_${b.id}`, qid, playerId: b.id, playerName: b.name, teamId: b.teamId, text, order: Math.random() });

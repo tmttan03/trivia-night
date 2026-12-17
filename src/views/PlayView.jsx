@@ -34,6 +34,9 @@ export default function PlayView({ config }) {
   const impVote = votes.find((v) => v.qid === imp?.gid && v.playerId === me?.id);
   const impClues = captions.filter((c) => c.qid === imp?.gid).sort((a, b) => a.order - b.order);
   const myCaption = captions.find((c) => c.qid === q?.id && c.playerId === me?.id);
+  // Captions must be unique per meme: ignore case, spaces and punctuation when comparing
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
+  const dupCaption = !!text.trim() && captions.some((c) => c.qid === q?.id && c.playerId !== me?.id && norm(c.text) === norm(text));
   const myVote = votes.find((v) => v.qid === q?.id && v.playerId === me?.id);
   const ballot = useMemo(() => captions.filter((c) => c.qid === q?.id).sort((a, b) => a.order - b.order), [captions, q?.id]);
   const team = config.teams.find((t) => t.id === me?.teamId);
@@ -145,7 +148,9 @@ export default function PlayView({ config }) {
           {oneWord
             ? <input className="input text-2xl text-center" maxLength={24} value={text} onChange={(e) => setText(e.target.value.replace(/\s+/g, ''))} placeholder="OneWord" />
             : <textarea className="input min-h-[90px] text-lg" maxLength={120} value={text} onChange={(e) => setText(e.target.value)} placeholder="Make it funny…" />}
-          <button className="btn-gold w-full py-3" disabled={!text.trim() || busy} onClick={async () => {
+          {dupCaption && <p className="text-rose-300 text-sm text-center">Someone already wrote that one! Make yours different. ✍️</p>}
+          <button className="btn-gold w-full py-3" disabled={!text.trim() || busy || dupCaption} onClick={async () => {
+            if (dupCaption) return;
             setBusy(true);
             await store.put(LIVE.captions, { id: myCaption?.id || uid(), qid: q.id, playerId: me.id, playerName: me.name, teamId: me.teamId, text: text.trim(), order: myCaption?.order ?? Math.random() });
             setBusy(false);
