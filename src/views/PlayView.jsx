@@ -108,7 +108,7 @@ export default function PlayView({ config }) {
                 <p className="text-xs text-white/60 mt-1">🤫 Don’t show anyone! Give ONE clue that proves you know it.</p>
               </div>
             )}
-            <input className="input text-lg" maxLength={30} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your one clue…" />
+            <input className="input text-lg" maxLength={30} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.nextElementSibling?.click(); }} placeholder="Your one clue…" />
             <button className="btn-gold w-full py-3" disabled={!text.trim() || busy} onClick={async () => {
               setBusy(true);
               await store.put(LIVE.captions, { id: impClue?.id || uid(), qid: imp.gid, playerId: me.id, playerName: me.name, teamId: me.teamId, text: text.trim(), order: impClue?.order ?? Math.random() });

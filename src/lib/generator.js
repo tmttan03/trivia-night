@@ -47,13 +47,11 @@ export function generateRounds({ icebreakers, lore, custom }, submissions, { all
   icebreakers.filter((q) => q.enabled !== false).forEach((q) => out.push({ ...q, id: uid(), round: 1, source: 'bank' }));
 
   // Round 2 — baby photos
-  // Sino 'To? is always a matching board: photos split evenly into boards of at most 6 (never a lone quiz question)
+  // Sino 'To? is one matching board with every baby photo (the stage gives it 15s per photo)
   const babies = shuffle(submissions.filter((s) => s.photo));
   if (babies.length) {
-    const boards = Math.ceil(babies.length / 6);
-    const size = Math.ceil(babies.length / boards);
-    for (let g = 0; g < babies.length; g += size) {
-      const group = babies.slice(g, g + size);
+    {
+      const group = babies;
       // With only 1–2 babies on a board, mix in other teammates' names so it isn't a giveaway
       const extra = group.length < 3 ? shuffle([...new Set([...names, ...FILLER])].filter((n) => !group.some((s) => nameOf(s) === n))).slice(0, 4 - group.length) : [];
       out.push({
@@ -192,7 +190,7 @@ export const isParty = (q) => ['caption', 'oneword', 'impostor'].includes(q?.mod
 export const instructionFor = (q) => INSTRUCTIONS[isParty(q) ? q.mode : q.round] || INSTRUCTIONS[3];
 
 /** Rough seconds each item takes on stage. */
-export const estimateSeconds = (q) => (q.mode === 'impostor' ? 180 : isParty(q) ? 150 : q.type === 'match' ? 90 : q.type === 'photo' ? 45 : 35) + (q.intro ? 15 : 0);
+export const estimateSeconds = (q) => (q.mode === 'impostor' ? 180 : isParty(q) ? 150 : q.round === 2 && q.type === 'match' ? 30 + 15 * (q.items?.length || 1) : q.type === 'match' ? 90 : q.type === 'photo' ? 45 : 35) + (q.intro ? 15 : 0);
 
 /**
  * Quick Show: a short, randomized Jackbox-style lineup that fits the time budget.
@@ -267,9 +265,10 @@ export function generateCustom(config, submissions, picks, { shuffleOrder = fals
     const sg = SEGMENTS.find((x) => x.key === key);
     if (!sg) return;
     const pool = all.filter((q) => sg.pick(q) && !used.has(q));
+    const segId = `${key}${show.length}`; // one id for the whole section, so the intro card shows once
     (key === 'baby' ? pool : shuffle(pool)).forEach((q, i) => {
       used.add(q);
-      show.push({ ...q, id: uid(), seg: `${key}${show.length}`, intro: i === 0 });
+      show.push({ ...q, id: uid(), seg: segId, intro: i === 0 });
     });
   });
   return show;
@@ -313,8 +312,7 @@ export function syncSubmissions(rounds, submissions) {
     const wantSig = want.flatMap(itemSig);
     if (wantSig.length === have.size && wantSig.every((x) => have.has(x))) return;
     const old = out[at];
-    const seg = old.seg ? old.seg.replace(/\d+$/, '') : null;
-    const boards = want.map((q, i) => ({ ...q, ...(seg ? { seg: `${seg}${at}`, intro: i === 0 && !!old.intro } : {}) }));
+    const boards = want.map((q, i) => ({ ...q, ...(old.seg ? { seg: old.seg, intro: i === 0 && !!old.intro } : {}) }));
     out = out.filter((q) => subKey(q) !== key);
     out.splice(at, 0, ...boards);
     added += wantSig.filter((x) => !have.has(x)).length;

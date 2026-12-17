@@ -81,8 +81,12 @@ function Editor({ sub, n, config, saveConfig, onDone }) {
   const save = async () => {
     if (!img) return;
     setSaving(true);
+    // Rasterize first: browsers crop SVG sources (like the demo photos) in the wrong coordinate space
+    const k = Math.max(1, (OUT * zoom) / Math.min(img.width, img.height));
+    const full = document.createElement('canvas'); full.width = Math.round(img.width * k); full.height = Math.round(img.height * k);
+    full.getContext('2d').drawImage(img, 0, 0, full.width, full.height);
     const c = document.createElement('canvas'); c.width = OUT; c.height = OUT;
-    c.getContext('2d').drawImage(img, -pos.x / scale, -pos.y / scale, V / scale, V / scale, 0, 0, OUT, OUT);
+    c.getContext('2d').drawImage(full, (-pos.x / scale) * k, (-pos.y / scale) * k, (V / scale) * k, (V / scale) * k, 0, 0, OUT, OUT);
     const type = c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
     const photo = c.toDataURL(type, 0.85);
     const old = sub.photo;

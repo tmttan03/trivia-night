@@ -19,7 +19,9 @@ export default function StageView({ config, saveConfig }) {
   const q = questions[index];
   const revealed = !!stage.revealed;
   const prev = questions[index - 1];
-  const isRoundStart = q && (index === 0 || (q.seg ? prev.seg !== q.seg : prev.round !== q.round || (prev.mode || 'mc') !== (q.mode || 'mc')));
+  // Same section = same seg key (older lineups numbered every item, e.g. lore1, lore2…)
+  const secOf = (x) => String(x?.seg || '').replace(/\d+$/, '');
+  const isRoundStart = q && (index === 0 || (q.seg ? secOf(prev) !== secOf(q) : prev.round !== q.round || (prev.mode || 'mc') !== (q.mode || 'mc')));
   const how = q ? instructionFor(q) : null;
   const [introLeft, setIntroLeft] = useState(12);
 
@@ -28,7 +30,10 @@ export default function StageView({ config, saveConfig }) {
   const LEVELS = [{ b: 22, z: 2.8 }, { b: 12, z: 2 }, { b: 5, z: 1.4 }, { b: 0, z: 1 }];
   const obscure = (on = true) => { const L = LEVELS[revealed || !on ? 3 : level]; return { filter: L.b ? `blur(${L.b}px) saturate(1.3)` : 'none', transform: `scale(${L.z})` }; };
   const [duration, setDuration] = useState(config.settings.timer || 30);
-  const [left, setLeft] = useState(duration);
+  // Baby Match boards get 15 seconds per photo (at least the normal timer) so everyone can match them all
+  const timeFor = (x) => (x?.round === 2 && x?.type === 'match' ? Math.max(duration, 15 * (x.items?.length || 1)) : duration);
+  const [limit, setLimit] = useState(() => timeFor(q));
+  const [left, setLeft] = useState(limit);
   const [running, setRunning] = useState(false);
   const [muted, setMute] = useState(false);
   const [confetti, setConfetti] = useState(0);
@@ -39,7 +44,7 @@ export default function StageView({ config, saveConfig }) {
   const setStage = (patch) => saveConfig({ ...config, stage: { ...stage, index, revealed, ...patch } });
 
   // reset per-question local state
-  useEffect(() => { setLevel(q?.hideImage === false ? 3 : 0); setRunning(false); setLeft(duration); setIntro(isRoundStart); setIntroLeft(12); }, [q?.id]);
+  useEffect(() => { setLevel(q?.hideImage === false ? 3 : 0); setRunning(false); { const t = timeFor(q); setLimit(t); setLeft(t); } setIntro(isRoundStart); setIntroLeft(12); }, [q?.id]);
   useEffect(() => {
     if (!intro) return;
     if (introLeft <= 0) { setIntro(false); sfx.whoosh(); return; }
@@ -158,7 +163,8 @@ export default function StageView({ config, saveConfig }) {
   }
 
   if (!q) return <div className="p-10 text-center text-white/60">No questions yet — open the Host Forge and click <b className="text-neon">Auto-Generate Rounds</b>.</div>;
-  const pct = (left / duration) * 100;
+  const pct = (left / limit) * 100;
+  const fmt = (n) => (n >= 60 ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` : n);
   const isLast = index === questions.length - 1;
 
   return (
@@ -205,7 +211,7 @@ export default function StageView({ config, saveConfig }) {
                   <circle cx="50" cy="50" r="44" stroke="#ffffff22" strokeWidth="10" fill="none" />
                   <circle cx="50" cy="50" r="44" stroke={left <= 5 ? '#f43f5e' : '#facc15'} strokeWidth="10" fill="none" strokeLinecap="round" strokeDasharray={276.5} strokeDashoffset={276.5 * (1 - pct / 100)} className="transition-all duration-1000 ease-linear" />
                 </svg>
-                <span className={`absolute inset-0 grid place-items-center font-display text-3xl ${left <= 5 ? 'text-rose-400 animate-pulse' : ''}`}>{left}</span>
+                <span className={`absolute inset-0 grid place-items-center font-display ${left >= 60 ? 'text-2xl' : 'text-3xl'} ${left <= 5 ? 'text-rose-400 animate-pulse' : ''}`}>{fmt(left)}</span>
               </div>
             </div>
 
@@ -233,13 +239,13 @@ export default function StageView({ config, saveConfig }) {
             )}
 
             {q.type === 'match' ? (
-              <div className="mt-6 grid grid-cols-2 md:grid-cols-3 gap-4">
+              <div className={`mt-6 grid gap-4 ${q.items.length > 6 ? 'grid-cols-3 md:grid-cols-5' : 'grid-cols-2 md:grid-cols-3'}`}>
                 {q.items.map((it, i) => {
                   const right = qAnswers.filter((a) => a.picks?.[i] === it.answer).length;
                   return (
                     <div key={i} className="flex flex-col items-center gap-2 animate-pop" style={{ animationDelay: `${i * 0.1}s` }}>
                       {it.photo ? (
-                        <div className="relative w-36 h-36 md:w-44 md:h-44 rounded-full overflow-hidden border-4 border-neon shadow-xl shadow-neon/20">
+                        <div className={`relative rounded-full overflow-hidden border-4 border-neon shadow-xl shadow-neon/20 ${q.items.length > 6 ? 'w-28 h-28 md:w-36 md:h-36' : 'w-36 h-36 md:w-44 md:h-44'}`}>
                           <img src={it.photo} alt={`baby ${i + 1}`} className="w-full h-full object-cover" />
                           <span className="absolute top-1 left-1/2 -translate-x-1/2 font-display text-2xl bg-black/60 rounded-full w-10 h-10 grid place-items-center">{String.fromCharCode(65 + i)}</span>
                         </div>
@@ -293,8 +299,8 @@ export default function StageView({ config, saveConfig }) {
         <div className="mt-4 card p-3 flex flex-wrap items-center gap-2">
           <button className="btn-ghost" onClick={() => go(-1)} disabled={index === 0}><ChevronLeft size={18} /></button>
           <button className={running ? 'btn-ghost' : 'btn-teal'} onClick={() => { sfx.unlock(); setIntro(false); setRunning(!running); }}>{running ? <Pause size={16} /> : <Play size={16} />}{running ? 'Pause' : 'Start timer'}</button>
-          <button className="btn-ghost" onClick={() => { setRunning(false); setLeft(duration); }}><RotateCcw size={16} /></button>
-          <div className="flex gap-1">{[15, 30, 45].map((s) => <button key={s} className={`btn px-2 py-1 text-sm ${duration === s ? 'bg-neon text-black' : 'bg-white/5'}`} onClick={() => { setDuration(s); setLeft(s); setRunning(false); }}><Timer size={12} />{s}s</button>)}</div>
+          <button className="btn-ghost" onClick={() => { setRunning(false); setLeft(limit); }}><RotateCcw size={16} /></button>
+          <div className="flex gap-1">{[15, 30, 45, 60, 120, 180].map((s) => <button key={s} className={`btn px-2 py-1 text-sm ${limit === s ? 'bg-neon text-black' : 'bg-white/5'}`} onClick={() => { setDuration(s); setLimit(s); setLeft(s); setRunning(false); }}><Timer size={12} />{s >= 60 ? `${s / 60}m` : `${s}s`}</button>)}</div>
           {(q.photo || q.image) && q.type !== 'match' && !revealed && (
             <>
               <button className="btn-ghost" onClick={() => { setLevel((l) => Math.min(3, l + 1)); sfx.whoosh(); }} disabled={level === 3}><ZoomIn size={16} />Clearer ({level}/3)</button>
