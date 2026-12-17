@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Lock, X } from 'lucide-react';
 import { HOST_PIN } from '../lib/storage.js';
 import { CATEGORIES } from '../lib/generator.js';
+import { compressImage } from '../lib/image.js';
 
 export function Confetti({ fire }) {
   const pieces = useMemo(() => Array.from({ length: 140 }, (_, i) => ({
@@ -132,7 +133,13 @@ export function QuestionEditor({ value, onChange, showRound }) {
         <input className="input" value={q.answer} onChange={(e) => set({ answer: e.target.value })} placeholder="Must match a choice exactly (if choices are used)" />
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <div><label className="label">Meme image URL (shown with question)</label><input className="input" value={q.image || ''} onChange={(e) => set({ image: e.target.value })} placeholder="/memes/your-meme.png" /></div>
+        <div><label className="label">Meme image (shown with question)</label>
+          <div className="flex gap-2">
+            <input className="input flex-1 min-w-0" value={q.image?.startsWith('data:') ? '(uploaded image)' : q.image || ''} onChange={(e) => set({ image: e.target.value })} placeholder="/memes/your-meme.png" />
+            <label className="btn-ghost cursor-pointer text-xs whitespace-nowrap">Upload<input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const { dataUrl } = await compressImage(f, 350 * 1024); set({ image: dataUrl }); } }} /></label>
+          </div>
+          {q.image && <img src={q.image} alt="" className="mt-2 max-h-24 rounded" />}
+        </div>
         <div><label className="label">Reveal image URL (shown on reveal)</label><input className="input" value={q.revealImage || ''} onChange={(e) => set({ revealImage: e.target.value })} placeholder="/memes/smiling-matt.png" /></div>
       </div>
       {q.image && <label className="flex gap-2 text-sm text-white/70"><input type="checkbox" checked={q.hideImage !== false} onChange={(e) => set({ hideImage: e.target.checked })} /> Start meme blurred & zoomed (sharpen step by step, full view on reveal)</label>}

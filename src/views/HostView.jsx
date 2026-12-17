@@ -1,6 +1,6 @@
 import { uiAlert, uiConfirm, uiPrompt } from '../lib/dialog.jsx';
 import React, { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Pencil, Plus, Trash2, Upload, Wand2, RotateCcw, Users, Library, Trophy, ListOrdered, Settings } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Pencil, Plus, Trash2, Upload, Wand2, RotateCcw, Users, Library, Trophy, ListOrdered, Settings, Tv } from 'lucide-react';
 import { CategoryBadge, Modal, QuestionEditor, Spoiler } from '../components/ui.jsx';
 import { generateRounds, generateQuickShow, generateCustom, syncSubmissions, segmentAvailability, SEGMENTS, estimateSeconds, ROUNDS } from '../lib/generator.js';
 import { compressImage } from '../lib/image.js';
@@ -9,6 +9,7 @@ import { DEMO_TEAMMATES } from '../data/seed.js';
 import { defaultConfig } from '../data/seed.js';
 import { playUrl, qrSrc } from '../components/CaptionBattle.jsx';
 import PhotoAdjuster from '../components/PhotoAdjuster.jsx';
+import StagePreview from '../components/StagePreview.jsx';
 
 const TABS = [
   ['subs', 'Submissions', Users], ['bank', 'Ice Breakers & Lore', Library], ['custom', 'Custom & Awards', Trophy],
@@ -20,6 +21,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
   const [edit, setEdit] = useState(null); // { list, item }
   const [editSub, setEditSub] = useState(null);
   const [adjust, setAdjust] = useState(false);
+  const [preview, setPreview] = useState(null); // question id shown in the big-screen preview
   const [flash, setFlash] = useState('');
   const fileRef = useRef();
   const toast = (m) => { setFlash(m); setTimeout(() => setFlash(''), 2500); };
@@ -66,11 +68,34 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
   const removeSection = async (key, label) => { if (await uiConfirm(`Remove the whole “${label}” section from this game?`)) saveConfig({ ...config, rounds: config.rounds.filter((q) => sectionOf(q) !== key) }); };
 
   const updList = (list, fn) => saveConfig({ ...config, [list]: fn(config[list]) });
-  const saveItem = () => {
-    const { list, item } = edit;
+  const saveItem = async () => {
+    const { list, item, section } = edit;
+    if (section && !config.rounds.some((q) => q.id === item.id)) {
+      // New host question inside a Game Rounds section: drop it at the end of that section,
+      // and keep a copy in the matching bank so it survives "Build My Game" / "Full Game"
+      const rounds = [...config.rounds];
+      let last = -1; rounds.forEach((q, i) => { if (sectionOf(q) === section) last = i; });
+      const ref = rounds[last];
+      rounds.splice(last + 1, 0, { ...item, ...(ref?.seg ? { seg: ref.seg } : {}), intro: false });
+      const party = ['caption', 'oneword', 'impostor'].includes(item.mode);
+      const bank = item.round === 1 ? 'icebreakers' : item.round === 3 && !party ? 'lore' : 'custom';
+      const { seg, intro, ...plain } = item;
+      await saveConfig({ ...config, rounds, [bank]: [...config[bank], { ...plain, id: uid(), hostAdded: true }] });
+      setEdit(null); toast('➕ Question added to this section');
+      return;
+    }
     updList(list, (arr) => (arr.some((q) => q.id === item.id) ? arr.map((q) => (q.id === item.id ? item : q)) : [...arr, item]));
     setEdit(null);
   };
+  // Blank question shaped like the section it goes into (same round, category, game mode and points)
+  const newInSection = (key, first) => setEdit({
+    list: 'rounds', section: key,
+    item: {
+      id: uid(), round: first.round, category: first.category, mode: first.mode, type: 'mc', points: first.points ?? 100,
+      prompt: first.mode === 'caption' ? '🎤 CAPTION IT! Write the funniest caption for this meme.' : '', options: [], answer: '', note: '',
+      ...(first.mode === 'caption' ? { image: '', hideImage: false } : {}), enabled: true,
+    },
+  });
   const move = (list, i, d) => updList(list, (arr) => { const a = [...arr]; const j = i + d; if (j < 0 || j >= a.length) return a; [a[i], a[j]] = [a[j], a[i]]; return a; });
   const toggle = (list, id) => updList(list, (arr) => arr.map((q) => (q.id === id ? { ...q, enabled: q.enabled === false } : q)));
   const remove = async (list, id) => (await uiConfirm('Delete this question?')) && updList(list, (arr) => arr.filter((q) => q.id !== id));
@@ -126,6 +151,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
           : q.answer ? <Spoiler hide={shield} className="mt-1"><p className="text-xs text-teal-300">✔ {q.answer}</p></Spoiler> : null}
       </div>
       <div className="flex gap-1">
+        {list === 'rounds' && <button className="btn-ghost p-2" title="Preview on the big screen" onClick={() => setPreview(q.id)}><Tv size={14} /></button>}
         <button className="btn-ghost p-2" title="Toggle on/off" onClick={() => toggle(list, q.id)}>{q.enabled === false ? <EyeOff size={14} /> : <Eye size={14} />}</button>
         <button className="btn-ghost p-2" onClick={() => setEdit({ list, item: { ...q } })}><Pencil size={14} /></button>
         <button className="btn-ghost p-2" onClick={() => remove(list, q.id)}><Trash2 size={14} /></button>
@@ -233,6 +259,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
                 <section key={key} className={onCount ? '' : 'opacity-50'}>
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <h3 className="font-display text-lg text-neon flex-1">{label} <span className="text-white/40 text-sm">({onCount}/{items.length} on)</span></h3>
+                    {items[0].q.type !== 'match' && <button className="btn-ghost text-xs text-neon" onClick={() => newInSection(key, items[0].q)}><Plus size={14} /> Add question</button>}
                     <button className="btn-ghost text-xs" onClick={() => toggleSection(key, onCount === 0)}>{onCount === 0 ? <><Eye size={14} /> Show section</> : <><EyeOff size={14} /> Hide section</>}</button>
                     <button className="btn-ghost text-xs text-rose-300" onClick={() => removeSection(key, label)}><Trash2 size={14} /> Remove</button>
                   </div>
@@ -389,6 +416,8 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
           <button className="btn-gold w-full mt-4" onClick={saveItem}>Save</button>
         </>}
       </Modal>
+
+      {preview && <StagePreview config={config} qid={preview} onClose={() => setPreview(null)} />}
 
       <PhotoAdjuster open={adjust} onClose={() => setAdjust(false)} subs={subs} config={config} saveConfig={saveConfig} />
 

@@ -91,7 +91,7 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
           <JoinCard />
           <div className="text-center space-y-3">
             <p className="text-white/70"><Users className="inline" size={18} /> {players.length} player{players.length === 1 ? '' : 's'} joined</p>
-            <button className="btn-ghost text-xs" onClick={() => addBots(config.teams)}>🤖 Add 8 test bots</button><br />
+            {!config.preview && <><button className="btn-ghost text-xs" onClick={() => addBots(config.teams)}>🤖 Add 8 test bots</button><br /></>}
             <button className="btn-gold text-xl px-8 py-4" onClick={() => setPhase('write')}><PenLine /> {oneWord ? 'Open one-word answers!' : 'Open captions!'}</button>
           </div>
         </div>

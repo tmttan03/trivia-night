@@ -156,7 +156,7 @@ export default function StageView({ config, saveConfig }) {
         )}
         <div className="flex gap-2">
           <button className="btn-ghost" onClick={() => setStage({ finished: false })}>← Back to last question</button>
-          <button className="btn-gold" onClick={async () => { if (await uiConfirm('Play again? Scores go to 0 and everyone returns to the lobby.')) await resetGame(config, saveConfig); }}>🔄 Play again</button>
+          {!config.preview && <button className="btn-gold" onClick={async () => { if (await uiConfirm('Play again? Scores go to 0 and everyone returns to the lobby.')) await resetGame(config, saveConfig); }}>🔄 Play again</button>}
         </div>
       </div>
     );
@@ -314,7 +314,7 @@ export default function StageView({ config, saveConfig }) {
           <div className="ml-auto flex gap-1">
             <button className="btn-ghost p-2" onClick={() => setMute(!muted)}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>
             <button className="btn-ghost p-2" onClick={fullscreen}><Maximize size={16} /></button>
-            <button className="btn-ghost px-3 py-2 text-xs" title="Restart the game from question 1" onClick={async () => { if ((await uiConfirm('Restart the game? Scores go to 0, back to question 1, phone answers cleared. Players stay joined.'))) await resetGame(config, saveConfig); }}><RotateCcw size={14} /> Restart</button>
+            {!config.preview && <button className="btn-ghost px-3 py-2 text-xs" title="Restart the game from question 1" onClick={async () => { if ((await uiConfirm('Restart the game? Scores go to 0, back to question 1, phone answers cleared. Players stay joined.'))) await resetGame(config, saveConfig); }}><RotateCcw size={14} /> Restart</button>}
           </div>
           <p className="w-full text-[11px] text-white/30">Keys: ← → navigate · Space start/pause timer · R reveal</p>
         </div>

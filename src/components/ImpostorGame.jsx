@@ -66,7 +66,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
               <li>Read all the clues on screen and <b>vote for who’s faking it</b>.</li>
             </ol>
             <p className="text-white/60"><Users className="inline" size={18} /> {active.length} players ready</p>
-            <button className="btn-ghost text-xs" onClick={() => addBots(config.teams)}>🤖 Add 8 test bots</button><br />
+            {!config.preview && <><button className="btn-ghost text-xs" onClick={() => addBots(config.teams)}>🤖 Add 8 test bots</button><br /></>}
             <button className="btn-gold text-xl px-8 py-4" onClick={start}><Search /> Deal the secret words!</button>
           </div>
         </div>
