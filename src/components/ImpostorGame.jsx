@@ -30,10 +30,13 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
 
   const start = async () => {
     if (active.length < 3) return (await uiAlert('Need at least 3 players joined on their phones.'));
-    const [word, hint] = IMPOSTOR_WORDS[Math.floor(Math.random() * IMPOSTOR_WORDS.length)];
+    // Host's own words for this question win; otherwise the built-in list. Skip words already played tonight.
+    const pool = q.words?.length ? q.words : IMPOSTOR_WORDS;
+    const fresh = pool.filter(([w]) => !(st.usedWords || []).includes(w));
+    const [word, hint] = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length ? fresh : pool).length)];
     const imposter = active[Math.floor(Math.random() * active.length)];
     sfx.whoosh();
-    saveConfig({ ...config, stage: { ...st, revealed: false, battleQid: q.id, phase: 'clue', imp: { gid: uid(), word, hint, impostorId: imposter.id, players: active.map((p) => p.id) } } });
+    saveConfig({ ...config, stage: { ...st, usedWords: [...(st.usedWords || []), word], revealed: false, battleQid: q.id, phase: 'clue', imp: { gid: uid(), word, hint, impostorId: imposter.id, players: active.map((p) => p.id) } } });
   };
   const setPhase = (p) => { sfx.whoosh(); saveConfig({ ...config, stage: { ...st, phase: p } }); };
   const results = () => {

@@ -192,6 +192,8 @@ function McAnswer({ q, me, votes, revealed }) {
   return (
     <div className="space-y-3 animate-pop">
       <p className="text-white/90 text-lg whitespace-pre-line">{q.prompt}</p>
+      {(q.image || q.photo) && (q.hideImage !== true || revealed) && <img src={q.image || q.photo} alt="" className="rounded-xl max-h-56 mx-auto" />}
+      {(q.image || q.photo) && q.hideImage === true && !revealed && <p className="text-center text-white/50 text-sm">👀 Look at the big screen for the picture!</p>}
       {q.options.map((o, i) => {
         const picked = mine?.captionId === o; const right = revealed && o === q.answer;
         return (

@@ -115,6 +115,15 @@ export function QuestionEditor({ value, onChange, showRound }) {
           </select>
         </div>
       )}
+      {q.mode === 'impostor' && (
+        <div>
+          <label className="label">Secret words: one per line, as word | hint for the impostor</label>
+          <textarea className="input min-h-[110px] font-mono text-sm" placeholder={'Standup | Halosoft meetings\nPancit Canton | Team snacks'}
+            value={q.wordsText ?? (q.words || []).map(([w, h]) => `${w} | ${h}`).join('\n')}
+            onChange={(e) => set({ wordsText: e.target.value, words: e.target.value.split('\n').map((l) => l.split('|').map((x) => x.trim())).filter(([w]) => w).map(([w, h]) => [w, h || 'No hint']) })} />
+          <p className="text-xs text-white/50 mt-1">Leave empty to use the built-in Halosoft word list. Each round picks one at random and never repeats a word in the same game.</p>
+        </div>
+      )}
       <div>
         <label className="label">Question / Award title</label>
         <textarea className="input min-h-[80px]" value={q.prompt} onChange={(e) => set({ prompt: e.target.value })} />
@@ -142,7 +151,7 @@ export function QuestionEditor({ value, onChange, showRound }) {
         </div>
         <div><label className="label">Reveal image URL (shown on reveal)</label><input className="input" value={q.revealImage || ''} onChange={(e) => set({ revealImage: e.target.value })} placeholder="/memes/smiling-matt.png" /></div>
       </div>
-      {q.image && <label className="flex gap-2 text-sm text-white/70"><input type="checkbox" checked={q.hideImage !== false} onChange={(e) => set({ hideImage: e.target.checked })} /> Start meme blurred & zoomed (sharpen step by step, full view on reveal)</label>}
+      {q.image && <label className="flex gap-2 text-sm text-white/70"><input type="checkbox" checked={q.hideImage === true} onChange={(e) => set({ hideImage: e.target.checked })} /> Start meme blurred & zoomed (sharpen step by step, full view on reveal)</label>}
       <div>
         <label className="label">Reveal note / “Did you know?”</label>
         <input className="input" value={q.note || ''} onChange={(e) => set({ note: e.target.value })} />

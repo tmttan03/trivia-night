@@ -44,7 +44,7 @@ export default function StageView({ config, saveConfig }) {
   const setStage = (patch) => saveConfig({ ...config, stage: { ...stage, index, revealed, ...patch } });
 
   // reset per-question local state
-  useEffect(() => { setLevel(q?.hideImage === false ? 3 : 0); setRunning(false); { const t = timeFor(q); setLimit(t); setLeft(t); } setIntro(isRoundStart); setIntroLeft(12); }, [q?.id]);
+  useEffect(() => { setLevel(q?.hideImage === true ? 0 : 3); setRunning(false); { const t = timeFor(q); setLimit(t); setLeft(t); } setIntro(isRoundStart); setIntroLeft(12); }, [q?.id]);
   useEffect(() => {
     if (!intro) return;
     if (introLeft <= 0) { setIntro(false); sfx.whoosh(); return; }
