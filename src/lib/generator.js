@@ -174,9 +174,14 @@ export function generateRounds({ icebreakers, lore, custom }, submissions, { all
       note: `👑 Most experienced: ${oldest.name} (${oldest.age}) · only teammates who said OK are included`, enabled: true,
     });
   }
-  const months = shuffle(uniqBy(bdays, (p) => p.m)).slice(0, 6);
-  if (months.length >= 2) board(6, 'birthday', '🎈 Birthday months! Match each teammate to their birthday month!',
-    months.map((p) => ({ label: p.name, answer: MONTHS[p.m - 1] })), '🎉 Don’t forget to greet them!');
+  // One board with everyone's birthday month; months can repeat, so a player may pick the same month more than once
+  const months = shuffle(bdays);
+  if (months.length >= 2) out.push({
+    id: uid(), round: 6, category: 'birthday', type: 'match', points: 100, reuse: true, minSeconds: 180,
+    prompt: MONTH_PROMPT, items: months.map((p) => ({ label: p.name, answer: MONTHS[p.m - 1] })),
+    options: [...new Set(months.map((p) => p.m))].sort((a, b) => a - b).map((m) => MONTHS[m - 1]), answer: '',
+    note: '🎉 Don’t forget to greet them!', enabled: true,
+  });
 
   // Round 7 — Caption It! (teammate-submitted memes → phone caption battles)
   shuffle(submissions.flatMap((s) => (s.memes || []).map((img) => ({ img, by: nameOf(s) })))).forEach(({ img, by }) => out.push({
@@ -324,6 +329,7 @@ export const normalizeQ = (q) => (q && q.type === 'photo' && q.photo
 /** Every question that comes from teammate submissions (no question-bank items), uncapped. */
 export const submissionQuestions = (submissions) => generateRounds({ icebreakers: [], lore: [], custom: [] }, submissions, { all: true });
 
+export const MONTH_PROMPT = '🎈 Birthday months! Match each teammate to their birthday month!';
 export const AGE_PROMPT = '🎂 Sino pinakamatanda? Match each teammate to their age!';
 
 /** Identity used to tell whether a submission question is already in a lineup. */
@@ -349,14 +355,14 @@ export function syncSubmissions(rounds, submissions) {
   // Matching boards: rebuild the whole group when its pairs differ
   // (baby photos only; the other boards are a deliberate sample of up to 6 teammates)
   // (baby photos and the age board hold everyone; the other boards are a deliberate sample of up to 6 teammates)
-  const groups = ['baby', `board:${AGE_PROMPT}`, ...STORY_VOTES.flatMap(([k]) => [`vote:${k}`, `sd:${k}`])].filter((k) => fresh.some((q) => subKey(q) === k));
+  const groups = ['baby', `board:${AGE_PROMPT}`, `board:${MONTH_PROMPT}`, ...STORY_VOTES.flatMap(([k]) => [`vote:${k}`, `sd:${k}`])].filter((k) => fresh.some((q) => subKey(q) === k));
   groups.forEach((key) => {
     const at = out.findIndex((q) => subKey(q) === key);
     if (at < 0) return;
     const have = new Set(out.filter((q) => subKey(q) === key).flatMap(itemSig));
     const want = fresh.filter((q) => subKey(q) === key);
     const wantSig = want.flatMap(itemSig);
-    if (wantSig.length === have.size && wantSig.every((x) => have.has(x)) && (key !== `board:${AGE_PROMPT}` || out[at].reuse)) return;
+    if (wantSig.length === have.size && wantSig.every((x) => have.has(x)) && (![`board:${AGE_PROMPT}`, `board:${MONTH_PROMPT}`].includes(key) || out[at].reuse)) return;
     const old = out[at];
     const boards = want.map((q, i) => ({ ...q, ...(old.seg ? { seg: old.seg, intro: i === 0 && !!old.intro } : {}) }));
     out = out.filter((q) => subKey(q) !== key);
