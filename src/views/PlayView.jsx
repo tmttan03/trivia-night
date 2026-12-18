@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Loader2, PenLine, Send, Smartphone, Vote } from 'lucide-react';
 import { store, uid, LIVE, currentQuestion, isShared, GAME_ID } from '../lib/storage.js';
 import { ShowdownPhone } from '../components/StoryShowdown.jsx';
+import { answerState, secondsLeft, fmtTime, WARN_AT } from '../lib/timer.js';
 import { isIndividual } from '../lib/scoring.js';
 
 const ME_KEY = `trivia-player:${GAME_ID}`;
@@ -44,6 +45,15 @@ export default function PlayView({ config }) {
 
   useEffect(() => { setText((imp ? impClue?.text : myCaption?.text) || ''); }, [q?.id, myCaption?.id, imp?.gid, impClue?.id]);
 
+  // Countdown from the big screen, and a nudge when time is almost up and I haven't answered
+  const [now, setNow] = useState(Date.now());
+  const tEnd = config.stage?.timerEnd;
+  useEffect(() => { if (!tEnd) return undefined; setNow(Date.now()); const id = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(id); }, [tEnd]);
+  const tLeft = config.stage?.started && !config.stage?.revealed ? secondsLeft(tEnd, now) : null;
+  const ansSt = answerState(q, config.stage, votes, captions);
+  const iExpected = !!(ansSt && me && ansSt.expected([me]).length);
+  const iAnswered = !!(ansSt && me && ansSt.done.has(me.id));
+
   const join = async () => {
     const indiv = isIndividual(config);
     if (!name.trim() || nameTaken || (!indiv && !teamId)) return;
@@ -76,6 +86,22 @@ export default function PlayView({ config }) {
         <button className="text-white/40 text-xs" onClick={async () => { if (await uiConfirm({ title: 'Leave the game?', message: 'You’ll need to join again, and your points stay with your old name.', okText: 'Leave', danger: true })) { localStorage.removeItem(ME_KEY); setMe(null); } }}>switch</button>
       </div>
 
+      {tLeft != null && iExpected && !config.stage?.finished && (
+        tLeft === 0 ? (
+          <div className="rounded-2xl border-2 border-rose-500 bg-rose-500/20 p-3 text-center font-display text-xl">⏰ Time’s up!</div>
+        ) : tLeft <= WARN_AT && !iAnswered ? (
+          <div className="rounded-2xl border-2 border-amber-400 bg-amber-400/20 p-3 text-center animate-pulse">
+            <p className="font-display text-xl">⏰ Hurry! {tLeft}s left</p>
+            <p className="text-sm">You haven’t answered yet. Lock it in before time runs out!</p>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 text-sm">
+            <span className={`font-display ${tLeft <= WARN_AT ? 'text-amber-300' : 'text-neon'}`}>⏱ {fmtTime(tLeft)}</span>
+            <div className="flex-1 h-2 rounded-full bg-white/10 overflow-hidden"><div className={`h-full ${tLeft <= WARN_AT ? 'bg-amber-400' : 'bg-neon'} transition-all duration-500`} style={{ width: `${Math.min(100, (tLeft / Math.max(tLeft, 60)) * 100)}%` }} /></div>
+            {iAnswered && <span className="text-teal-300">✔ in</span>}
+          </div>
+        )
+      )}
       {config.stage?.finished ? (() => {
         const rows = isIndividual(config)
           ? Object.entries(config.scores || {}).sort((x, y) => y[1] - x[1])
@@ -118,6 +144,13 @@ export default function PlayView({ config }) {
               setBusy(false);
             }}><Send size={18} />{impClue ? 'Update clue' : 'Submit clue'}</button>
             {impClue && <p className="text-teal-300 text-sm text-center">✔ Clue in! Wait for the vote.</p>}
+          </div>
+        ) : phase === 'debate' ? (
+          <div className="card p-5 space-y-3 animate-pop">
+            <p className="font-display text-neon">🗣️ DEBATE TIME!</p>
+            <p className="text-white/70 text-sm">Talk it out: who sounds like they don’t know the word? Voting opens soon.</p>
+            {imp.impostorId === me.id && <p className="text-rose-300 text-sm">😈 You’re the impostor. Blend in and defend yourself!</p>}
+            {impClues.map((c) => <div key={c.id} className="rounded-xl p-3 bg-black/30 border border-white/10"><b>{c.playerName}</b>: “{c.text}”</div>)}
           </div>
         ) : phase === 'vote' ? (
           <div className="card p-5 space-y-3 animate-pop">

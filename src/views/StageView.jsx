@@ -9,6 +9,7 @@ import ImpostorGame from '../components/ImpostorGame.jsx';
 import StoryShowdown from '../components/StoryShowdown.jsx';
 import { ROUNDS, instructionFor, normalizeQ, storyResults } from '../lib/generator.js';
 import { sfx, setMuted } from '../lib/sound.js';
+import { autoSeconds, answerState, WARN_AT } from '../lib/timer.js';
 
 const LETTERS = 'ABCDEFGH';
 const OPT_COLORS = ['from-electric/80 to-purple-900', 'from-teal-500/80 to-teal-900', 'from-neon/80 to-amber-700', 'from-pink-500/80 to-rose-900'];
@@ -64,12 +65,40 @@ export default function StageView({ config, saveConfig }) {
   const qAnswers = answers.filter((a) => a.qid === `mc_${q?.id}`);
   const countFor = (o) => qAnswers.filter((a) => a.captionId === o).length;
 
+  // Timer runs on the clock (not on tick counting) so it keeps time even in a background tab,
+  // and its end time is shared with phones through stage.timerEnd.
+  const endRef = useRef(0);
+  const startTimer = (secs) => {
+    if (!secs) return;
+    endRef.current = Date.now() + secs * 1000;
+    setLimit((l) => Math.max(l, secs)); setLeft(secs); setRunning(true);
+    setStage({ timerEnd: endRef.current });
+  };
+  const pauseTimer = () => { setRunning(false); if (stage.timerEnd) setStage({ timerEnd: null }); };
   useEffect(() => {
     if (!running) return;
-    if (left <= 0) { setRunning(false); sfx.buzzer(); return; }
-    const t = setTimeout(() => { setLeft((l) => l - 1); sfx.tick(left <= 6); }, 1000);
-    return () => clearTimeout(t);
-  }, [running, left]);
+    const id = setInterval(() => {
+      const l = Math.max(0, Math.ceil((endRef.current - Date.now()) / 1000));
+      setLeft((prev) => { if (l !== prev && l > 0) sfx.tick(l <= 5); return l; });
+      if (l <= 0) { clearInterval(id); setRunning(false); sfx.buzzer(); }
+    }, 250);
+    return () => clearInterval(id);
+  }, [running]);
+  // Auto-start the timer whenever something is waiting for answers (a new question, or a new step of a party game)
+  const lastQ = useRef(null);
+  const stepKey = `${q?.id}|${stage.phase || ''}|${stage.battleQid || ''}|${stage.sd?.roundNo}-${stage.sd?.m}|${stage.imp?.gid || ''}|${revealed}`;
+  useEffect(() => {
+    if (!q || !stage.started) return;
+    const fresh = lastQ.current !== q.id; lastQ.current = q.id;
+    if (intro || (fresh && isRoundStart)) { if (running) pauseTimer(); return; } // wait for the how-to-play card
+    const secs = autoSeconds(q, stage, timeFor(q));
+    if (secs) { setLimit(secs); startTimer(secs); } else if (running) pauseTimer();
+  }, [stepKey, intro, stage.started]);
+  // Who still hasn't answered (shown when time is almost up)
+  const [captions, setCaptions] = useState([]);
+  useEffect(() => store.subscribeList(LIVE.captions, setCaptions), []);
+  const ans = answerState(q, stage, answers, captions);
+  const waiting = ans ? ans.expected(players).filter((p) => !ans.done.has(p.id)) : [];
 
   const reveal = () => {
     setRunning(false); setLevel(3); sfx.chime(); setConfetti(Date.now());
@@ -84,10 +113,10 @@ export default function StageView({ config, saveConfig }) {
         : q.type === 'match'
         ? Object.fromEntries(qAnswers.map((a) => [a.playerId, q.items.filter((it, i) => a.picks?.[i] === it.answer).length * pts]))
         : Object.fromEntries(qAnswers.filter((a) => a.captionId === q.answer).map((a) => [a.playerId, pts]));
-      saveConfig({ ...addPoints(config, players, got, { perTeamOnce: true, q }), stage: { ...stage, index, revealed: true, awarded: { ...awarded, [key]: true } } });
-    } else setStage({ revealed: true });
+      saveConfig({ ...addPoints(config, players, got, { perTeamOnce: true, q }), stage: { ...stage, index, revealed: true, timerEnd: null, awarded: { ...awarded, [key]: true } } });
+    } else setStage({ revealed: true, timerEnd: null });
   };
-  const go = (d) => { const i = Math.max(0, Math.min(questions.length - 1, index + d)); sfx.whoosh(); setStage({ index: i, revealed: false, phase: 'idle' }); };
+  const go = (d) => { const i = Math.max(0, Math.min(questions.length - 1, index + d)); sfx.whoosh(); setRunning(false); setStage({ index: i, revealed: false, phase: 'idle', timerEnd: null }); };
   const award = (id, pts) => {
     sfx.point(); setBumped(id + Date.now());
     if (isIndividual(config)) saveConfig(addCat({ ...config, scores: { ...(config.scores || {}), [id]: (config.scores?.[id] || 0) + pts } }, q, { [id]: pts }));
@@ -100,7 +129,7 @@ export default function StageView({ config, saveConfig }) {
       if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
       if (e.key === 'ArrowRight') go(1);
       if (e.key === 'ArrowLeft') go(-1);
-      if (e.key === ' ') { e.preventDefault(); intro ? setIntro(false) : setRunning((r) => !r); }
+      if (e.key === ' ') { e.preventDefault(); intro ? setIntro(false) : running ? pauseTimer() : startTimer(left > 0 ? left : limit); }
       if (e.key.toLowerCase() === 'r') reveal();
     };
     window.addEventListener('keydown', onKey);
@@ -228,6 +257,14 @@ export default function StageView({ config, saveConfig }) {
                 <span className={`absolute inset-0 grid place-items-center font-display ${left >= 60 ? 'text-2xl' : 'text-3xl'} ${left <= 5 ? 'text-rose-400 animate-pulse' : ''}`}>{fmt(left)}</span>
               </div>
             </div>
+            {stage.timerEnd && !revealed && left <= WARN_AT && ans && (
+              <div className={`mt-3 rounded-2xl border-2 p-3 animate-pop ${left === 0 ? 'border-rose-500 bg-rose-500/20' : 'border-amber-400 bg-amber-400/15'}`}>
+                <p className="font-display text-xl">{left === 0 ? '⏰ TIME’S UP!' : `⏰ ${left} seconds left! Lock in your answers!`}</p>
+                {waiting.length > 0
+                  ? <p className="text-white/80 mt-1">Still waiting on {waiting.length}: {waiting.slice(0, 12).map((p) => p.name).join(', ')}{waiting.length > 12 ? '…' : ''}</p>
+                  : <p className="text-teal-300 mt-1">✔ Everyone is in!</p>}
+              </div>
+            )}
 
             {q.photo && (
               <div className="my-6 flex justify-center">
@@ -333,9 +370,9 @@ export default function StageView({ config, saveConfig }) {
         {/* HOST CONTROLS */}
         <div className="mt-4 card p-3 flex flex-wrap items-center gap-2">
           <button className="btn-ghost" onClick={() => go(-1)} disabled={index === 0}><ChevronLeft size={18} /></button>
-          <button className={running ? 'btn-ghost' : 'btn-teal'} onClick={() => { sfx.unlock(); setIntro(false); setRunning(!running); }}>{running ? <Pause size={16} /> : <Play size={16} />}{running ? 'Pause' : 'Start timer'}</button>
-          <button className="btn-ghost" onClick={() => { setRunning(false); setLeft(limit); }}><RotateCcw size={16} /></button>
-          <div className="flex gap-1">{[15, 30, 45, 60, 120, 180].map((s) => <button key={s} className={`btn px-2 py-1 text-sm ${limit === s ? 'bg-neon text-black' : 'bg-white/5'}`} onClick={() => { setDuration(s); setLimit(s); setLeft(s); setRunning(false); }}><Timer size={12} />{s >= 60 ? `${s / 60}m` : `${s}s`}</button>)}</div>
+          <button className={running ? 'btn-ghost' : 'btn-teal'} onClick={() => { sfx.unlock(); setIntro(false); running ? pauseTimer() : startTimer(left > 0 ? left : limit); }}>{running ? <Pause size={16} /> : <Play size={16} />}{running ? 'Pause' : 'Start timer'}</button>
+          <button className="btn-ghost" title="Restart the timer" onClick={() => startTimer(limit)}><RotateCcw size={16} /></button>
+          <div className="flex gap-1">{[15, 30, 45, 60, 120, 180].map((s) => <button key={s} className={`btn px-2 py-1 text-sm ${limit === s ? 'bg-neon text-black' : 'bg-white/5'}`} onClick={() => { sfx.unlock(); setDuration(s); setLimit(s); startTimer(s); }}><Timer size={12} />{s >= 60 ? `${s / 60}m` : `${s}s`}</button>)}</div>
           {(q.photo || q.image) && q.type !== 'match' && !revealed && (
             <>
               <button className="btn-ghost" onClick={() => { setLevel((l) => Math.min(3, l + 1)); sfx.whoosh(); }} disabled={level === 3}><ZoomIn size={16} />Clearer ({level}/3)</button>
@@ -402,7 +439,7 @@ export function GameWinners({ config, players, only }) {
               <p className="font-display text-lg mb-2">{g.emoji} {g.label}</p>
               {g.rows.slice(0, 3).map((r, i) => (
                 <div key={r.id} className={`flex justify-between rounded-xl px-3 py-1.5 mb-1 ${r.score === top ? 'bg-neon/20 border border-neon/60' : 'bg-black/30'}`}>
-                  <span>{r.score === top ? '🥇' : ['🥇', '🥈', '🥉'][i]} {r.emoji} {r.name}</span><span className="font-display text-neon">{r.score}</span>
+                  <span>{['🥇', '🥈', '🥉'][g.rows.findIndex((x) => x.score === r.score)] || '🏅'} {r.emoji} {r.name}</span><span className="font-display text-neon">{r.score}</span>
                 </div>
               ))}
               {g.rows.filter((r) => r.score === top).length > 1 && <p className="text-xs text-amber-300 mt-1">Tie for first place!</p>}

@@ -66,7 +66,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
               <li>Everyone’s phone shows the <b className="text-neon">same secret word</b>.</li>
               <li><b className="text-rose-400">One random player is the impostor</b>: their phone only shows a hint, not the word.</li>
               <li>Everyone types <b>one short clue</b> about the word (don’t say the word itself!).</li>
-              <li>Read all the clues on screen and <b>vote for who’s faking it</b>.</li>
+              <li>Read all the clues on screen, <b>debate</b>, then <b>vote for who’s faking it</b>.</li>
             </ol>
             <p className="text-white/60"><Users className="inline" size={18} /> {active.length} players ready</p>
             {!config.preview && <><button className="btn-ghost text-xs" onClick={() => addBots(config.teams)}>🤖 Add 8 test bots</button><br /></>}
@@ -82,13 +82,19 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
           <p className="text-6xl font-display my-4">{gClues.length}<span className="text-white/40 text-2xl"> / {imp.players.length}</span></p>
           <div className="flex flex-wrap justify-center gap-2 mb-4">{gClues.map((c) => <span key={c.id} className="rounded-full bg-white/10 px-3 py-1 animate-pop">{team(c.teamId)?.emoji} {c.playerName} ✔</span>)}</div>
           {players.some((p) => p.bot) && <button className="btn-ghost text-sm mr-2" onClick={() => botsWrite(imp.gid, 'impostor', players, gClues, imp)}>🤖 Bots give clues</button>}
-          <button className="btn-primary text-lg" disabled={gClues.length < 2} onClick={() => setPhase('vote')}><Eye /> Show clues & vote</button>
+          <button className="btn-primary text-lg" disabled={gClues.length < 2} onClick={() => setPhase('debate')}><Eye /> Show clues & debate</button>
           {gClues.length < 2 && <p className="text-xs text-white/50 mt-2">Needs at least 2 clues{players.some((p) => p.bot) ? ' (tip: 🤖 Bots give clues)' : ''}.</p>}
         </div>
       )}
 
-      {(phase === 'vote' || phase === 'results') && (
+      {(phase === 'debate' || phase === 'vote' || phase === 'results') && (
         <>
+          {phase === 'debate' && (
+            <div className="text-center">
+              <p className="font-display text-3xl text-neon">🗣️ DEBATE TIME! Who’s faking it?</p>
+              <p className="text-white/70">Read the clues out loud, accuse, defend yourselves! Voting opens when the host is ready.</p>
+            </div>
+          )}
           {phase === 'vote' && <p className="font-display text-2xl text-center text-neon">🕵️ Who’s the IMPOSTOR? Vote on your phone! <span className="text-white/60 text-lg">({gVotes.length} votes)</span></p>}
           {phase === 'results' && (
             <div className="text-center animate-pop">
@@ -111,6 +117,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
               );
             })}
           </div>
+          {phase === 'debate' && <button className="btn-gold self-center text-lg" onClick={() => setPhase('vote')}><Vote /> Open voting</button>}
           {phase === 'vote' && players.some((p) => p.bot) && <button className="btn-ghost self-center text-sm" onClick={() => botsVote(imp.gid, players, gClues, true)}>🤖 Bots vote</button>}
           {phase === 'vote' && <button className="btn-gold self-center text-lg" onClick={results}><Trophy /> Reveal the impostor</button>}
           {phase === 'results' && <p className="text-center text-xs text-white/50">Scoring: the impostor is caught when they get the most votes (no tie) → +100 to everyone who voted for them · otherwise the impostor escapes → +300 to the impostor.</p>}
