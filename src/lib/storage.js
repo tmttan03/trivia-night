@@ -245,3 +245,46 @@ export async function deleteSession(code) {
   localStorage.setItem('trivia-my-sessions', JSON.stringify(mySessions().filter((x) => x.code !== c)));
   if (localStorage.getItem(SESSION_KEY) === c) localStorage.removeItem(SESSION_KEY);
 }
+
+/** Bots answer a regular question: multiple choice, matching board or Story Awards vote (about half right). */
+export async function botsAnswer(q, players) {
+  const bots = players.filter((p) => p.bot);
+  const rnd = (a) => a[Math.floor(Math.random() * a.length)];
+  const qid = `mc_${q.id}`;
+  await Promise.all(bots.map((b) => {
+    const base = { id: `${qid}_${b.id}`, qid, playerId: b.id };
+    if (q.mode === 'storyvote') {
+      const mine = (it) => it.answer?.trim().toLowerCase() === b.name.replace(/^bot\s+/i, '').trim().toLowerCase();
+      const opts = (q.items || []).map((it, i) => (mine(it) ? null : String(i))).filter((x) => x != null);
+      return opts.length ? store.put(LIVE.votes, { ...base, captionId: rnd(opts) }) : null;
+    }
+    if (q.type === 'match') {
+      const picks = {};
+      const left = [...(q.options || [])];
+      (q.items || []).forEach((it, i) => {
+        const pool = q.reuse ? q.options : left;
+        if (!pool.length) return;
+        const pick = Math.random() < 0.5 && pool.includes(it.answer) ? it.answer : rnd(pool);
+        picks[i] = pick;
+        if (!q.reuse) left.splice(left.indexOf(pick), 1);
+      });
+      return store.put(LIVE.votes, { ...base, picks });
+    }
+    if (!q.options?.length) return null;
+    return store.put(LIVE.votes, { ...base, captionId: Math.random() < 0.5 && q.options.includes(q.answer) ? q.answer : rnd(q.options) });
+  }));
+}
+
+/** Bots in Story Showdown: predict the champion, or vote in the current battle. */
+export async function botsShowdown(q, sd, phase, players) {
+  const bots = players.filter((p) => p.bot);
+  const rnd = (a) => a[Math.floor(Math.random() * a.length)];
+  if (phase === 'predict') {
+    const qid = `${sd.gid}_pred`;
+    await Promise.all(bots.map((b) => store.put(LIVE.votes, { id: `${qid}_${b.id}`, qid, playerId: b.id, captionId: String(rnd(sd.entrants)) })));
+  } else if (phase === 'match') {
+    const qid = `${sd.gid}_r${sd.roundNo}m${sd.m}`;
+    const cur = sd.queue[sd.m] || [];
+    if (cur.length === 2) await Promise.all(bots.map((b) => store.put(LIVE.votes, { id: `${qid}_${b.id}`, qid, playerId: b.id, captionId: String(rnd(cur)) })));
+  }
+}

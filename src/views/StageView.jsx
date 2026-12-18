@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Maximize, Pause, Play, RotateCcw, Sparkles, Timer, Volume2, VolumeX, ZoomIn, Crown } from 'lucide-react';
 import { CategoryBadge, Confetti } from '../components/ui.jsx';
 import CaptionBattle, { JoinCard } from '../components/CaptionBattle.jsx';
-import { store, LIVE, resetGame } from '../lib/storage.js';
+import { store, LIVE, resetGame, botsAnswer, botsWrite, botsVote, botsShowdown } from '../lib/storage.js';
 import { addPoints, addCat, gameWinners, isIndividual, leaderboard } from '../lib/scoring.js';
 import ImpostorGame from '../components/ImpostorGame.jsx';
 import StoryShowdown from '../components/StoryShowdown.jsx';
@@ -104,9 +104,31 @@ export default function StageView({ config, saveConfig }) {
     }
     startTimer(secs);
   }, [stepKey, intro, stage.started]);
-  // Who still hasn't answered (shown when time is almost up)
   const [captions, setCaptions] = useState([]);
   useEffect(() => store.subscribeList(LIVE.captions, setCaptions), []);
+  // Test bots answer by themselves a few seconds into each step (only when bots are in the lobby)
+  const botsDone = useRef('');
+  useEffect(() => {
+    if (!q || config.preview || !stage.started || intro || revealed || !players.some((p) => p.bot) || botsDone.current === stepKey) return undefined;
+    if (!autoSeconds(q, stage, 1)) return undefined;
+    const key = stepKey;
+    const t = setTimeout(() => {
+      botsDone.current = key;
+      const ph = stage.phase;
+      if (q.mode === 'showdown') return botsShowdown(q, stage.sd, ph, players);
+      if (['caption', 'oneword'].includes(q.mode)) {
+        const mine = captions.filter((c) => c.qid === q.id);
+        return ph === 'write' ? botsWrite(q.id, q.mode, players, mine) : ph === 'vote' ? botsVote(q.id, players, mine, false) : null;
+      }
+      if (q.mode === 'impostor') {
+        const imp = stage.imp; const clues = captions.filter((c) => c.qid === imp?.gid);
+        return ph === 'clue' ? botsWrite(imp.gid, 'impostor', players, clues, imp) : ph === 'vote' ? botsVote(imp.gid, players, clues, true) : null;
+      }
+      return botsAnswer(q, players);
+    }, 2500 + Math.random() * 2500);
+    return () => clearTimeout(t);
+  }, [stepKey, intro, stage.started, players.length, captions.length]);
+  // Who still hasn't answered (shown when time is almost up)
   const ans = answerState(q, stage, answers, captions);
   const waiting = ans ? ans.expected(players).filter((p) => !ans.done.has(p.id)) : [];
 
