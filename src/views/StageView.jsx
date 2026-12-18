@@ -72,7 +72,7 @@ export default function StageView({ config, saveConfig }) {
     if (!secs) return;
     endRef.current = Date.now() + secs * 1000;
     setLimit((l) => Math.max(l, secs)); setLeft(secs); setRunning(true);
-    setStage({ timerEnd: endRef.current });
+    setStage({ timerEnd: endRef.current, timerStep: stepKey });
   };
   const pauseTimer = () => { setRunning(false); if (stage.timerEnd) setStage({ timerEnd: null }); };
   useEffect(() => {
@@ -90,9 +90,19 @@ export default function StageView({ config, saveConfig }) {
   useEffect(() => {
     if (!q || !stage.started) return;
     const fresh = lastQ.current !== q.id; lastQ.current = q.id;
-    if (intro || (fresh && isRoundStart)) { if (running) pauseTimer(); return; } // wait for the how-to-play card
+    // Only stop locally here: another screen showing the stage may own the shared timer
+    if (intro || (fresh && isRoundStart)) { setRunning(false); return; } // wait for the how-to-play card
     const secs = autoSeconds(q, stage, timeFor(q));
-    if (secs) { setLimit(secs); startTimer(secs); } else if (running) pauseTimer();
+    if (!secs) { setRunning(false); return; }
+    setLimit(secs);
+    if (stage.timerEnd && stage.timerStep === stepKey) {
+      // This step's timer was already started (by this screen before a reload, or by another stage screen): follow it
+      endRef.current = stage.timerEnd;
+      const l = Math.max(0, Math.ceil((stage.timerEnd - Date.now()) / 1000));
+      setLeft(l); setRunning(l > 0);
+      return;
+    }
+    startTimer(secs);
   }, [stepKey, intro, stage.started]);
   // Who still hasn't answered (shown when time is almost up)
   const [captions, setCaptions] = useState([]);
