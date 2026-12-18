@@ -65,6 +65,12 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
     await saveConfig({ ...config, rounds, settings: { ...config.settings, builtAt: Date.now() } });
     toast(`📥 Added ${added} new submission item${added === 1 ? '' : 's'} to the game`);
   };
+  // Story Showdown is a new game: offer to add it to an already-built lineup (at the end, with its how-to-play card)
+  const showdownQs = config.rounds.some((q) => q.mode === 'showdown') ? [] : generateRounds({ icebreakers: [], lore: [], custom: [] }, subs, { all: true }).filter((q) => q.mode === 'showdown');
+  const addShowdown = async () => {
+    await saveConfig({ ...config, rounds: [...config.rounds, ...showdownQs.map((q, i) => ({ ...q, seg: 'showdown', intro: i === 0 }))] });
+    toast('🥊 Story Showdown added at the end of the game');
+  };
   const removeSection = async (key, label) => { if (await uiConfirm(`Remove the whole “${label}” section from this game?`)) saveConfig({ ...config, rounds: config.rounds.filter((q) => sectionOf(q) !== key) }); };
 
   const updList = (list, fn) => saveConfig({ ...config, [list]: fn(config[list]) });
@@ -91,7 +97,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
   const newInSection = (key, first) => setEdit({
     list: 'rounds', section: key,
     item: {
-      id: uid(), round: first.round, category: first.category, mode: first.mode, type: 'mc', points: first.points ?? 100,
+      id: uid(), round: first.round, category: first.category, mode: first.mode === 'storyvote' ? undefined : first.mode, type: 'mc', points: first.mode === 'storyvote' ? 100 : first.points ?? 100,
       prompt: first.mode === 'caption' ? '🎤 CAPTION IT! Write the funniest caption for this meme.' : '', options: [], answer: '', note: '',
       ...(first.mode === 'caption' ? { image: '', hideImage: false } : {}), enabled: true,
     },
@@ -250,6 +256,12 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
                 <button className="btn-gold text-sm" onClick={pullSubmissions}>🔄 Add all submissions</button>
               </div>
             )}
+            {showdownQs.length > 0 && (
+              <div className="card p-3 border-electric flex flex-wrap items-center gap-3">
+                <p className="text-sm flex-1">🥊 New game: <b>Story Showdown</b>, a knockout bracket of the funniest stories and good-times memories ({showdownQs.length} bracket{showdownQs.length === 1 ? '' : 's'}).</p>
+                <button className="btn-primary text-sm" onClick={addShowdown}>🥊 Add Story Showdown</button>
+              </div>
+            )}
             {[...new Set(config.rounds.map(sectionOf))].map((key) => {
               const items = config.rounds.map((q, i) => ({ q, i })).filter(({ q }) => sectionOf(q) === key);
               const seg = SEGMENTS.find((sg) => sg.key === key);
@@ -259,7 +271,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
                 <section key={key} className={onCount ? '' : 'opacity-50'}>
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <h3 className="font-display text-lg text-neon flex-1">{label} <span className="text-white/40 text-sm">({onCount}/{items.length} on)</span></h3>
-                    {items[0].q.type !== 'match' && <button className="btn-ghost text-xs text-neon" onClick={() => newInSection(key, items[0].q)}><Plus size={14} /> Add question</button>}
+                    {items[0].q.type !== 'match' && items[0].q.mode !== 'showdown' && <button className="btn-ghost text-xs text-neon" onClick={() => newInSection(key, items[0].q)}><Plus size={14} /> Add question</button>}
                     <button className="btn-ghost text-xs" onClick={() => toggleSection(key, onCount === 0)}>{onCount === 0 ? <><Eye size={14} /> Show section</> : <><EyeOff size={14} /> Hide section</>}</button>
                     <button className="btn-ghost text-xs text-rose-300" onClick={() => removeSection(key, label)}><Trash2 size={14} /> Remove</button>
                   </div>

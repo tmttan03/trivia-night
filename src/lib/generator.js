@@ -31,6 +31,17 @@ const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--
 const nameOf = (s) => s.nickname?.trim() || s.fullName?.trim() || 'Mystery Teammate';
 const FILLER = ['Matt', 'MJ', 'Alex', 'JT', 'Bea', 'Paolo', 'Kim', 'Rina', 'Migs', 'Joy'];
 
+/** Story Awards: players vote for the best submitted story; the author(s) with the most votes win. */
+export const STORY_VOTES = [
+  ['weird', 'weird', '😂 STORY AWARDS: Vote for the BEST weirdest or funniest Halosoft PH experience!'],
+  ['memory', 'memory', '💛 STORY AWARDS: Vote for your FAVORITE memory or “good times” moment with the team!'],
+];
+const storyVoteQ = (key, prompt, items) => ({
+  id: uid(), round: 3, category: 'lore', type: 'mc', mode: 'storyvote', voteKey: key, points: 300, minSeconds: 120,
+  prompt, items, options: items.map((_, i) => String(i)), answer: '',
+  note: '🏆 +300 to the teammate whose story gets the most votes (ties all win)', enabled: true,
+});
+
 function choicesFor(correct, pool, n = 4) {
   const others = shuffle([...new Set(pool.filter((p) => p !== correct))]);
   const fill = shuffle(FILLER.filter((f) => f !== correct && !others.includes(f)));
@@ -75,6 +86,12 @@ export function generateRounds({ icebreakers, lore, custom }, submissions, { all
     prompt: `Who shared this “good times” memory?\n“${s.memory.trim()}”`,
     answer: nameOf(s), options: choicesFor(nameOf(s), names), note: '', enabled: true,
   }));
+  // Round 3 — Story Awards: everyone votes for the best story (kept inside Halosoft Lore, after the guessing questions)
+  STORY_VOTES.forEach(([key, field, prompt]) => {
+    const stories = shuffle(submissions.filter((s) => s[field]?.trim()));
+    if (stories.length >= 2) out.push(storyVoteQ(key, prompt, stories.map((s) => ({ label: s[field].trim(), answer: nameOf(s) }))));
+  });
+
   const loreNames = lore.map((q) => q.answer);
   lore.filter((q) => q.enabled !== false).forEach((q) => out.push({
     ...q, id: uid(), round: 3, category: 'lore', type: 'mc',
@@ -168,6 +185,17 @@ export function generateRounds({ icebreakers, lore, custom }, submissions, { all
     note: `Meme submitted by ${by} 📸`, enabled: true,
   }));
 
+  // Story Showdown — knockout bracket of the same stories (a party game; the Lore questions stay as they are)
+  STORY_VOTES.forEach(([key, field]) => {
+    const stories = shuffle(submissions.filter((s) => s[field]?.trim()));
+    if (stories.length >= 2) out.push({
+      id: uid(), round: 7, category: 'lore', type: 'mc', mode: 'showdown', voteKey: key, points: 300, options: [], answer: '',
+      prompt: key === 'weird' ? '🥊 STORY SHOWDOWN: Weirdest / Funniest Halosoft PH Experience' : '🥊 STORY SHOWDOWN: Best “Good Times” Memory',
+      items: stories.map((s) => ({ label: s[field].trim(), answer: nameOf(s) })),
+      note: '👑 Champion’s author +300 · correct predictions +200', enabled: true,
+    });
+  });
+
   // Custom questions & superlatives
   custom.filter((q) => q.enabled !== false).forEach((q) => out.push({
     ...q, id: uid(), round: q.round || (q.category === 'award' ? 8 : 3),
@@ -182,6 +210,8 @@ export function generateRounds({ icebreakers, lore, custom }, submissions, { all
 export const INSTRUCTIONS = {
   caption: { title: 'Caption It! 🎤', emoji: '🎤', steps: ['📱 Grab your phone (scan the QR code)', '✍️ Write the FUNNIEST caption for the meme', '🗳️ Vote for your favorite (not your own!)'], scoring: '+100 per vote · +200 for the top caption' },
   oneword: { title: 'One Word 💬', emoji: '💬', steps: ['📱 Phones out!', '💬 Describe the moment in ONE word', '🗳️ Vote for the best word'], scoring: '+100 per vote · +200 for the winning word' },
+  showdown: { title: 'Story Showdown 🥊', emoji: '🥊', steps: ['📜 Teammate stories enter a knockout bracket (names hidden)', '🔮 Predict which story will be crowned champion', '🥊 Vote in each head-to-head battle until one story is left'], scoring: 'Champion’s author +300 · correct prediction +200' },
+  storyvote: { title: 'Story Awards 🏆', emoji: '🗳️', steps: ['📜 Read the stories on screen (names are hidden)', '📱 Vote for your favorite on your phone (not your own!)', '🏆 Most votes wins'], scoring: '+300 to the story with the most votes' },
   impostor: { title: 'Find the Impostor 🕵️', emoji: '🕵️', steps: ['🤫 Everyone’s phone shows the SAME secret word… except ONE impostor, who only gets a hint', '💡 Type ONE short clue about the word (don’t say the word!)', '🗳️ Read the clues and vote for who’s faking it'], scoring: 'Impostor caught: +100 to each correct voter · Impostor escapes: +300' },
   1: { title: 'Warm-Up', emoji: '☕', steps: ['👀 Read the question on screen', '📱 Tap your answer on your phone before the timer ends', '⚡ Everyone with the right answer scores'], scoring: '+100 per correct answer' },
   2: { title: "Sino 'To?", emoji: '👶', steps: ['👶 All the baby photos appear at once (A, B, C…)', '📱 On your phone, pick a teammate name under each baby', '☝️ Each name can only be used once. Change your picks until the reveal'], scoring: '+100 for every correct match' },
@@ -191,11 +221,17 @@ export const INSTRUCTIONS = {
   6: { title: 'Sino pinakamatanda?', emoji: '🎂', steps: ['🎂 Match teammates to their ages (only those who said OK!) or birthday months', '📱 Pick on your phone, one board at a time'], scoring: '+100 for every correct match' },
   8: { title: 'Superlative Awards', emoji: '🎖️', steps: ['🎖️ The most prestigious, least serious awards', '🗣️ Guess who won!'], scoring: '+100 per correct guess' },
 };
-export const isParty = (q) => ['caption', 'oneword', 'impostor'].includes(q?.mode);
-export const instructionFor = (q) => INSTRUCTIONS[isParty(q) ? q.mode : q.round] || INSTRUCTIONS[3];
+export const isParty = (q) => ['caption', 'oneword', 'impostor', 'showdown'].includes(q?.mode);
+export const instructionFor = (q) => INSTRUCTIONS[isParty(q) || q?.mode === 'storyvote' ? q.mode : q?.round] || INSTRUCTIONS[3];
+/** Voting counts for a Story Awards question: [{ i, votes }] per story, and the winning indexes. */
+export function storyResults(q, answers) {
+  const counts = (q.items || []).map((_, i) => answers.filter((a) => a.captionId === String(i)).length);
+  const top = Math.max(0, ...counts);
+  return { counts, winners: top > 0 ? counts.map((c, i) => (c === top ? i : -1)).filter((i) => i >= 0) : [] };
+}
 
 /** Rough seconds each item takes on stage. */
-export const estimateSeconds = (q) => (q.mode === 'impostor' ? 180 : isParty(q) ? 150 : q.round === 2 && q.type === 'match' ? 30 + 15 * (q.items?.length || 1) : q.minSeconds ? Math.max(q.minSeconds, 15 * (q.items?.length || 1)) : q.type === 'match' ? 90 : q.type === 'photo' ? 45 : 35) + (q.intro ? 15 : 0);
+export const estimateSeconds = (q) => (q.mode === 'showdown' ? 360 : q.mode === 'impostor' ? 180 : isParty(q) ? 150 : q.round === 2 && q.type === 'match' ? 30 + 15 * (q.items?.length || 1) : q.minSeconds ? Math.max(q.minSeconds, 15 * (q.items?.length || 1)) : q.type === 'match' ? 90 : q.type === 'photo' ? 45 : 35) + (q.intro ? 15 : 0);
 
 /**
  * Quick Show: a short, randomized Jackbox-style lineup that fits the time budget.
@@ -249,6 +285,7 @@ export const SEGMENTS = [
   { key: 'emoji', label: 'Sino itong emoji? (Emoji Match)', emoji: '🔮', pick: (q) => q.type === 'match' && q.round === 3, def: 1, max: 2 },
   { key: 'caption', label: 'Caption It!', emoji: '🎤', pick: (q) => q.mode === 'caption', def: 1, max: 5 },
   { key: 'oneword', label: 'One Word', emoji: '💬', pick: (q) => q.mode === 'oneword', def: 1, max: 5 },
+  { key: 'showdown', label: 'Story Showdown 🥊', emoji: '🥊', pick: (q) => q.mode === 'showdown', def: 1, max: 2 },
   { key: 'impostor', label: 'Find the Impostor', emoji: '🕵️‍♀️', pick: (q) => q.mode === 'impostor', def: 1, max: 3 },
   { key: 'awards', label: 'Superlative Awards', emoji: '🎖️', pick: (q) => q.category === 'award', def: 1, max: 5 },
 ];
@@ -290,7 +327,8 @@ export const submissionQuestions = (submissions) => generateRounds({ icebreakers
 export const AGE_PROMPT = '🎂 Sino pinakamatanda? Match each teammate to their age!';
 
 /** Identity used to tell whether a submission question is already in a lineup. */
-export const subKey = (q) => (q.round === 2 && (q.type === 'match' || q.type === 'photo') ? 'baby'
+export const subKey = (q) => (q.mode === 'storyvote' ? `vote:${q.voteKey}` : q.mode === 'showdown' ? `sd:${q.voteKey}`
+  : q.round === 2 && (q.type === 'match' || q.type === 'photo') ? 'baby'
   : q.type === 'match' ? `board:${q.prompt}`
   : q.mode === 'caption' ? `cap:${q.image}`
   : `q:${q.prompt}`);
@@ -311,14 +349,14 @@ export function syncSubmissions(rounds, submissions) {
   // Matching boards: rebuild the whole group when its pairs differ
   // (baby photos only; the other boards are a deliberate sample of up to 6 teammates)
   // (baby photos and the age board hold everyone; the other boards are a deliberate sample of up to 6 teammates)
-  const groups = ['baby', `board:${AGE_PROMPT}`].filter((k) => fresh.some((q) => subKey(q) === k));
+  const groups = ['baby', `board:${AGE_PROMPT}`, ...STORY_VOTES.flatMap(([k]) => [`vote:${k}`, `sd:${k}`])].filter((k) => fresh.some((q) => subKey(q) === k));
   groups.forEach((key) => {
     const at = out.findIndex((q) => subKey(q) === key);
     if (at < 0) return;
     const have = new Set(out.filter((q) => subKey(q) === key).flatMap(itemSig));
     const want = fresh.filter((q) => subKey(q) === key);
     const wantSig = want.flatMap(itemSig);
-    if (wantSig.length === have.size && wantSig.every((x) => have.has(x)) && (key === 'baby' || out[at].reuse)) return;
+    if (wantSig.length === have.size && wantSig.every((x) => have.has(x)) && (key !== `board:${AGE_PROMPT}` || out[at].reuse)) return;
     const old = out[at];
     const boards = want.map((q, i) => ({ ...q, ...(old.seg ? { seg: old.seg, intro: i === 0 && !!old.intro } : {}) }));
     out = out.filter((q) => subKey(q) !== key);

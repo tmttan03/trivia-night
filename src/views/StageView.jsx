@@ -6,7 +6,8 @@ import CaptionBattle, { JoinCard } from '../components/CaptionBattle.jsx';
 import { store, LIVE, resetGame } from '../lib/storage.js';
 import { addPoints, addCat, gameWinners, isIndividual, leaderboard } from '../lib/scoring.js';
 import ImpostorGame from '../components/ImpostorGame.jsx';
-import { ROUNDS, instructionFor, normalizeQ } from '../lib/generator.js';
+import StoryShowdown from '../components/StoryShowdown.jsx';
+import { ROUNDS, instructionFor, normalizeQ, storyResults } from '../lib/generator.js';
 import { sfx, setMuted } from '../lib/sound.js';
 
 const LETTERS = 'ABCDEFGH';
@@ -77,7 +78,10 @@ export default function StageView({ config, saveConfig }) {
     if (!awarded[key] && qAnswers.length && q.options?.length && !['caption', 'oneword', 'impostor'].includes(q.mode)) {
       // Every player with the correct answer scores (team mode: their team scores once)
       const pts = q.points || 100;
-      const got = q.type === 'match'
+      const sameName = (a, b) => a?.trim().toLowerCase() === b?.trim().toLowerCase();
+      const got = q.mode === 'storyvote'
+        ? Object.fromEntries(storyResults(q, qAnswers).winners.flatMap((i) => players.filter((p) => sameName(p.name, q.items[i].answer)).map((p) => [p.id, pts])))
+        : q.type === 'match'
         ? Object.fromEntries(qAnswers.map((a) => [a.playerId, q.items.filter((it, i) => a.picks?.[i] === it.answer).length * pts]))
         : Object.fromEntries(qAnswers.filter((a) => a.captionId === q.answer).map((a) => [a.playerId, pts]));
       saveConfig({ ...addPoints(config, players, got, { perTeamOnce: true, q }), stage: { ...stage, index, revealed: true, awarded: { ...awarded, [key]: true } } });
@@ -272,11 +276,32 @@ export default function StageView({ config, saveConfig }) {
                   );
                 })}
               </div>
+            ) : q.mode === 'showdown' ? (
+              <StoryShowdown q={q} config={config} saveConfig={saveConfig} onCelebrate={() => setConfetti(Date.now())} />
             ) : q.mode === 'impostor' ? (
               <ImpostorGame q={q} config={config} saveConfig={saveConfig} onCelebrate={() => setConfetti(Date.now())} />
             ) : ['caption', 'oneword'].includes(q.mode) ? (
               <CaptionBattle q={q} config={config} saveConfig={saveConfig} onCelebrate={() => setConfetti(Date.now())} />
-            ) : q.options?.length > 0 ? (
+            ) : q.mode === 'storyvote' ? (() => {
+              const { counts, winners } = storyResults(q, qAnswers);
+              return (
+                <div className={`grid gap-3 mt-4 ${q.items.length > 4 ? 'md:grid-cols-2' : ''}`}>
+                  {q.items.map((it, i) => {
+                    const won = revealed && winners.includes(i);
+                    return (
+                      <div key={i} className={`rounded-2xl p-4 flex items-start gap-3 bg-black/30 border-2 transition-all duration-500 ${won ? 'border-neon scale-[1.02] shadow-2xl shadow-neon/40 ring-4 ring-neon/50' : revealed ? 'border-transparent opacity-50' : 'border-white/10'}`}>
+                        <span className="font-display text-xl w-9 h-9 shrink-0 grid place-items-center rounded-lg bg-electric/60">{String.fromCharCode(65 + i)}</span>
+                        <div className="flex-1">
+                          <p className={`${q.items.length > 6 ? 'text-base' : 'text-lg md:text-xl'} whitespace-pre-line`}>“{it.label}”</p>
+                          {revealed && <p className="mt-1 font-display text-neon">{won ? '🏆 ' : ''}{it.answer}</p>}
+                        </div>
+                        {revealed && <span className="rounded-full bg-black/40 px-3 py-1 text-sm font-bold shrink-0">🗳️ {counts[i]}</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })() : q.options?.length > 0 ? (
               <div className={`grid gap-3 mt-auto pt-6 ${q.options.length === 3 ? 'md:grid-cols-1' : 'md:grid-cols-2'}`}>
                 {q.options.map((o, i) => {
                   const correct = o === q.answer;

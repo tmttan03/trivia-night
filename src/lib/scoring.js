@@ -29,7 +29,9 @@ export function addPoints(config, players, ptsByPlayer, { perTeamOnce = false, q
 }
 
 /** Which game a question belongs to (its Build My Game section), for per-game winners. */
-export const gameOf = (q) => (q?.seg ? q.seg.replace(/\d+$/, '') : SEGMENTS.find((sg) => sg.pick(q || {}))?.key) || 'other';
+const SD_LABELS = { weird: ['🥊', 'Story Showdown: Weirdest / Funniest'], memory: ['🥊', 'Story Showdown: Good Times'] };
+const VOTE_LABELS = { weird: ['😂', 'Story Awards: Weirdest / Funniest'], memory: ['💛', 'Story Awards: Favorite Memory'] };
+export const gameOf = (q) => (q?.mode === 'storyvote' ? `vote-${q.voteKey}` : q?.mode === 'showdown' ? `sd-${q.voteKey}` : q?.seg ? q.seg.replace(/\d+$/, '') : SEGMENTS.find((sg) => sg.pick(q || {}))?.key) || 'other';
 
 /** Also keep points per game: config.catScores[game][playerOrTeamId]. */
 export function addCat(config, q, pts) {
@@ -50,7 +52,8 @@ export function gameWinners(config, players) {
     const rows = Object.entries(config.catScores[k]).filter(([, v]) => v > 0)
       .map(([id, score]) => ({ id, name: names[id]?.name || 'Left the game', emoji: names[id]?.emoji || '🙋', score }))
       .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-    return { key: k, label: sg?.label || 'Other points', emoji: sg?.emoji || '⭐', rows };
+    const v = k.startsWith('sd-') ? SD_LABELS[k.slice(3)] : VOTE_LABELS[k.replace(/^vote-/, '')];
+    return { key: k, label: sg?.label || v?.[1] || 'Other points', emoji: sg?.emoji || v?.[0] || '⭐', rows };
   });
 }
 

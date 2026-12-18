@@ -2,6 +2,7 @@ import { uiConfirm } from '../lib/dialog.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Loader2, PenLine, Send, Smartphone, Vote } from 'lucide-react';
 import { store, uid, LIVE, currentQuestion, isShared, GAME_ID } from '../lib/storage.js';
+import { ShowdownPhone } from '../components/StoryShowdown.jsx';
 import { isIndividual } from '../lib/scoring.js';
 
 const ME_KEY = `trivia-player:${GAME_ID}`;
@@ -90,7 +91,9 @@ export default function PlayView({ config }) {
             <p className="text-white/50 text-sm mt-1">Check the big screen for the podium 🏆</p>
           </div>
         );
-      })() : imp && phase !== 'idle' ? (
+      })() : q?.mode === 'showdown' && config.stage?.battleQid === q.id && config.stage?.sd && phase !== 'idle' ? (
+        <ShowdownPhone q={q} config={config} me={me} votes={votes} />
+      ) : imp && phase !== 'idle' ? (
         !inImp ? (
           <div className="card p-8 text-center"><div className="text-5xl mb-2">🍿</div><p className="font-display text-xl text-neon">You joined after the words were dealt</p><p className="text-white/60">Watch this round — you’re in the next one!</p></div>
         ) : phase === 'clue' ? (
@@ -133,7 +136,8 @@ export default function PlayView({ config }) {
           <div className="card p-8 text-center animate-pop"><div className="text-6xl mb-3">🚨</div><h3 className="font-display text-2xl neon-title">The impostor is revealed!</h3><p className="text-white/60 mt-2">Look at the big screen.</p></div>
         )
       ) : config.stage?.started && q && !isBattle && !imp && q.options?.length > 0 && !['caption', 'oneword', 'impostor'].includes(q.mode) ? (
-        q.type === 'match' ? <MatchAnswer q={q} me={me} votes={votes} revealed={!!config.stage?.revealed} /> : <McAnswer q={q} me={me} votes={votes} revealed={!!config.stage?.revealed} />
+        q.mode === 'storyvote' ? <StoryVote q={q} me={me} votes={votes} revealed={!!config.stage?.revealed} />
+        : q.type === 'match' ? <MatchAnswer q={q} me={me} votes={votes} revealed={!!config.stage?.revealed} /> : <McAnswer q={q} me={me} votes={votes} revealed={!!config.stage?.revealed} />
       ) : !isBattle || phase === 'idle' ? (
         <div className="card p-8 text-center animate-pop">
           <div className="text-6xl mb-3 animate-bounce">{config.stage?.started ? '👀' : '✅'}</div>
@@ -186,6 +190,31 @@ export default function PlayView({ config }) {
 
 const LETTERS = 'ABCDEFGH';
 const COLORS = ['from-electric/80 to-purple-900', 'from-teal-500/80 to-teal-900', 'from-neon/80 to-amber-700', 'from-pink-500/80 to-rose-900'];
+/** Story Awards: vote for the best story (not your own). */
+function StoryVote({ q, me, votes, revealed }) {
+  const mine = votes.find((v) => v.qid === `mc_${q.id}` && v.playerId === me.id);
+  const own = (it) => it.answer?.trim().toLowerCase() === me.name?.trim().toLowerCase();
+  const pick = (i) => { if (!revealed) store.put(LIVE.votes, { id: `mc_${q.id}_${me.id}`, qid: `mc_${q.id}`, playerId: me.id, captionId: String(i) }); };
+  return (
+    <div className="space-y-3 animate-pop">
+      <p className="text-white/90 text-lg whitespace-pre-line">{q.prompt}</p>
+      {q.items.map((it, i) => {
+        const picked = mine?.captionId === String(i); const self = own(it);
+        return (
+          <button key={i} disabled={revealed || self} onClick={() => pick(i)}
+            className={`w-full text-left rounded-2xl p-4 flex items-start gap-3 border-2 transition ${picked ? 'border-neon bg-neon/15' : 'border-white/10 bg-black/30'} ${self ? 'opacity-40' : 'active:scale-95'}`}>
+            <span className="font-display text-lg w-8 h-8 shrink-0 grid place-items-center rounded-lg bg-electric/60">{String.fromCharCode(65 + i)}</span>
+            <span className="flex-1">“{it.label}”{self && <span className="text-xs text-white/50"> (yours)</span>}{revealed && <b className="block text-neon mt-1">{it.answer}</b>}</span>
+            {picked && <CheckCircle2 className="text-neon shrink-0" />}
+          </button>
+        );
+      })}
+      <p className="text-center text-sm">{revealed ? <span className="text-white/60">Winner is on the big screen! 🏆</span>
+        : mine ? <span className="text-teal-300">✔ Vote locked in. Tap another to change before the reveal.</span> : <span className="text-white/50">Tap your favorite story!</span>}</p>
+    </div>
+  );
+}
+
 function McAnswer({ q, me, votes, revealed }) {
   const mine = votes.find((v) => v.qid === `mc_${q.id}` && v.playerId === me.id);
   const pick = (o) => { if (!revealed) store.put(LIVE.votes, { id: `mc_${q.id}_${me.id}`, qid: `mc_${q.id}`, playerId: me.id, captionId: o }); };
