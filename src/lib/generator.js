@@ -146,11 +146,16 @@ export function generateRounds({ icebreakers, lore, custom }, submissions, { all
     const age = now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0);
     return { name: nameOf(s), m, d, age, ok: !!s.shareAge };
   });
-  const agers = shuffle(uniqBy(bdays.filter((p) => p.ok), (p) => p.age)).slice(0, 6);
+  // One board with every teammate who said OK; ages can repeat, so a player may pick the same age more than once
+  const agers = shuffle(bdays.filter((p) => p.ok));
   if (agers.length >= 2) {
     const oldest = [...agers].sort((x, y) => y.age - x.age)[0];
-    board(6, 'birthday', '🎂 Sino pinakamatanda? Match each teammate to their age!',
-      agers.map((p) => ({ label: p.name, answer: String(p.age) })), `👑 Most experienced: ${oldest.name} (${oldest.age}) · only teammates who said OK are included`);
+    out.push({
+      id: uid(), round: 6, category: 'birthday', type: 'match', points: 100, reuse: true, minSeconds: 180,
+      prompt: AGE_PROMPT, items: agers.map((p) => ({ label: p.name, answer: String(p.age) })),
+      options: [...new Set(agers.map((p) => p.age))].sort((a, b) => a - b).map(String), answer: '',
+      note: `👑 Most experienced: ${oldest.name} (${oldest.age}) · only teammates who said OK are included`, enabled: true,
+    });
   }
   const months = shuffle(uniqBy(bdays, (p) => p.m)).slice(0, 6);
   if (months.length >= 2) board(6, 'birthday', '🎈 Birthday months! Match each teammate to their birthday month!',
@@ -190,7 +195,7 @@ export const isParty = (q) => ['caption', 'oneword', 'impostor'].includes(q?.mod
 export const instructionFor = (q) => INSTRUCTIONS[isParty(q) ? q.mode : q.round] || INSTRUCTIONS[3];
 
 /** Rough seconds each item takes on stage. */
-export const estimateSeconds = (q) => (q.mode === 'impostor' ? 180 : isParty(q) ? 150 : q.round === 2 && q.type === 'match' ? 30 + 15 * (q.items?.length || 1) : q.type === 'match' ? 90 : q.type === 'photo' ? 45 : 35) + (q.intro ? 15 : 0);
+export const estimateSeconds = (q) => (q.mode === 'impostor' ? 180 : isParty(q) ? 150 : q.round === 2 && q.type === 'match' ? 30 + 15 * (q.items?.length || 1) : q.minSeconds ? Math.max(q.minSeconds, 15 * (q.items?.length || 1)) : q.type === 'match' ? 90 : q.type === 'photo' ? 45 : 35) + (q.intro ? 15 : 0);
 
 /**
  * Quick Show: a short, randomized Jackbox-style lineup that fits the time budget.
@@ -282,6 +287,8 @@ export const normalizeQ = (q) => (q && q.type === 'photo' && q.photo
 /** Every question that comes from teammate submissions (no question-bank items), uncapped. */
 export const submissionQuestions = (submissions) => generateRounds({ icebreakers: [], lore: [], custom: [] }, submissions, { all: true });
 
+export const AGE_PROMPT = '🎂 Sino pinakamatanda? Match each teammate to their age!';
+
 /** Identity used to tell whether a submission question is already in a lineup. */
 export const subKey = (q) => (q.round === 2 && (q.type === 'match' || q.type === 'photo') ? 'baby'
   : q.type === 'match' ? `board:${q.prompt}`
@@ -303,19 +310,20 @@ export function syncSubmissions(rounds, submissions) {
 
   // Matching boards: rebuild the whole group when its pairs differ
   // (baby photos only; the other boards are a deliberate sample of up to 6 teammates)
-  const groups = fresh.some((q) => subKey(q) === 'baby') ? ['baby'] : [];
+  // (baby photos and the age board hold everyone; the other boards are a deliberate sample of up to 6 teammates)
+  const groups = ['baby', `board:${AGE_PROMPT}`].filter((k) => fresh.some((q) => subKey(q) === k));
   groups.forEach((key) => {
     const at = out.findIndex((q) => subKey(q) === key);
     if (at < 0) return;
     const have = new Set(out.filter((q) => subKey(q) === key).flatMap(itemSig));
     const want = fresh.filter((q) => subKey(q) === key);
     const wantSig = want.flatMap(itemSig);
-    if (wantSig.length === have.size && wantSig.every((x) => have.has(x))) return;
+    if (wantSig.length === have.size && wantSig.every((x) => have.has(x)) && (key === 'baby' || out[at].reuse)) return;
     const old = out[at];
     const boards = want.map((q, i) => ({ ...q, ...(old.seg ? { seg: old.seg, intro: i === 0 && !!old.intro } : {}) }));
     out = out.filter((q) => subKey(q) !== key);
     out.splice(at, 0, ...boards);
-    added += wantSig.filter((x) => !have.has(x)).length;
+    added += Math.max(1, wantSig.filter((x) => !have.has(x)).length);
   });
 
   // Single questions: append new ones at the end of their section

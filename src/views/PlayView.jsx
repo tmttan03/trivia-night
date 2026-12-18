@@ -224,8 +224,8 @@ function MatchAnswer({ q, me, votes, revealed }) {
   const choose = (i, name) => {
     if (revealed) return;
     const next = { ...picks, [i]: name };
-    // a name can only be used once: clear it from any other baby
-    Object.keys(next).forEach((k) => { if (Number(k) !== i && next[k] === name) delete next[k]; });
+    // a name can only be used once: clear it from any other baby (boards like ages allow repeats)
+    if (!q.reuse) Object.keys(next).forEach((k) => { if (Number(k) !== i && next[k] === name) delete next[k]; });
     setLocal(next);
     store.put(LIVE.votes, { id: `mc_${q.id}_${me.id}`, qid: `mc_${q.id}`, playerId: me.id, picks: next });
   };
@@ -234,7 +234,7 @@ function MatchAnswer({ q, me, votes, revealed }) {
   return (
     <div className="space-y-3 animate-pop">
       <p className="text-white/90 text-lg">{q.prompt}</p>
-      <p className="text-xs text-white/50">{revealed ? '' : `Matched ${done}/${q.items.length}. Tap a photo to see it bigger. Each name can be used once; you can change until the reveal.`}</p>
+      <p className="text-xs text-white/50">{revealed ? '' : `Matched ${done}/${q.items.length}. ${q.items.some((x) => x.photo) ? 'Tap a photo to see it bigger. ' : ''}${q.reuse ? 'You can pick the same answer more than once' : 'Each name can be used once'}; you can change until the reveal.`}</p>
       {q.items.map((it, i) => (
         <div key={i} className={`rounded-2xl p-3 border-2 ${revealed ? (picks[i] === it.answer ? 'border-teal-300 bg-teal-500/10' : 'border-rose-500/60 bg-rose-500/10') : 'border-white/10 bg-black/30'}`}>
           <div className="flex items-center gap-3 mb-2">

@@ -307,7 +307,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
             ))}
             <div className="flex gap-2">
               <button className="btn-ghost" onClick={() => saveConfig({ ...config, teams: [...config.teams, { id: uid(), name: 'New Team', emoji: '🔥', score: 0 }] })}><Plus size={14} />Add team</button>
-              <button className="btn-ghost" onClick={async () => (await uiConfirm('Reset all scores to 0?')) && saveConfig({ ...config, scores: {}, teams: config.teams.map((t) => ({ ...t, score: 0 })) })}><RotateCcw size={14} />Reset scores</button>
+              <button className="btn-ghost" onClick={async () => (await uiConfirm('Reset all scores to 0?')) && saveConfig({ ...config, scores: {}, catScores: {}, teams: config.teams.map((t) => ({ ...t, score: 0 })) })}><RotateCcw size={14} />Reset scores</button>
             </div>
             <div>
               <label className="label mt-3">Default timer</label>
@@ -323,7 +323,7 @@ export default function HostView({ subs, config, saveConfig, goStage }) {
               <button className="btn-danger flex-col py-4" onClick={async () => { if (!(await uiConfirm('Restart AND remove all joined players?\nEveryone will need to open the Play link and join again.'))) return; await resetGame(config, saveConfig, { players: true }); toast('🧹 Game restarted, all players removed'); }}>
                 <span className="text-lg">🧹 Restart + kick players</span><span className="text-xs font-normal">Fresh start for a new group</span>
               </button>
-              <button className="btn-ghost flex-col py-4" onClick={async () => { if (!(await uiConfirm('Reset scores only (keep the current question)?'))) return; saveConfig({ ...config, scores: {}, teams: config.teams.map((t) => ({ ...t, score: 0 })) }); toast('Scores reset to 0'); }}>
+              <button className="btn-ghost flex-col py-4" onClick={async () => { if (!(await uiConfirm('Reset scores only (keep the current question)?'))) return; saveConfig({ ...config, scores: {}, catScores: {}, teams: config.teams.map((t) => ({ ...t, score: 0 })) }); toast('Scores reset to 0'); }}>
                 <span className="text-lg">0️⃣ Reset scores only</span><span className="text-xs font-normal">Keep the current question</span>
               </button>
             </div>

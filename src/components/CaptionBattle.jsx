@@ -63,7 +63,7 @@ export default function CaptionBattle({ q, config, saveConfig, onCelebrate }) {
       mine.forEach((c) => { pts[c.playerId] = (pts[c.playerId] || 0) + tally(c.id) * 100; });
       const top = tally(ranked[0].id);
       if (top > 0) ranked.filter((c) => tally(c.id) === top).forEach((c) => { pts[c.playerId] = (pts[c.playerId] || 0) + 200; });
-      next = addPoints(config, players, pts);
+      next = addPoints(config, players, pts, { q });
     }
     saveConfig({ ...next, stage: { ...config.stage, phase: 'results', battleQid: q.id, revealed: true, tallies, awarded: { ...awarded, [q.id]: true } } });
     sfx.chime(); onCelebrate?.();

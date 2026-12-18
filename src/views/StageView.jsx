@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Eye, Maximize, Pause, Play, RotateCcw, Spark
 import { CategoryBadge, Confetti } from '../components/ui.jsx';
 import CaptionBattle, { JoinCard } from '../components/CaptionBattle.jsx';
 import { store, LIVE, resetGame } from '../lib/storage.js';
-import { addPoints, isIndividual, leaderboard } from '../lib/scoring.js';
+import { addPoints, addCat, gameWinners, isIndividual, leaderboard } from '../lib/scoring.js';
 import ImpostorGame from '../components/ImpostorGame.jsx';
 import { ROUNDS, instructionFor, normalizeQ } from '../lib/generator.js';
 import { sfx, setMuted } from '../lib/sound.js';
@@ -31,12 +31,15 @@ export default function StageView({ config, saveConfig }) {
   const obscure = (on = true) => { const L = LEVELS[revealed || !on ? 3 : level]; return { filter: L.b ? `blur(${L.b}px) saturate(1.3)` : 'none', transform: `scale(${L.z})` }; };
   const [duration, setDuration] = useState(config.settings.timer || 30);
   // Baby Match boards get 15 seconds per photo (at least the normal timer) so everyone can match them all
-  const timeFor = (x) => (x?.round === 2 && x?.type === 'match' ? Math.max(duration, 15 * (x.items?.length || 1)) : duration);
+  // Boards with a minimum (the age board: 3 minutes) also get 15s per teammate if that's longer
+  const timeFor = (x) => (x?.round === 2 && x?.type === 'match' ? Math.max(duration, 15 * (x.items?.length || 1))
+    : x?.minSeconds ? Math.max(duration, x.minSeconds, 15 * (x.items?.length || 1)) : duration);
   const [limit, setLimit] = useState(() => timeFor(q));
   const [left, setLeft] = useState(limit);
   const [running, setRunning] = useState(false);
   const [muted, setMute] = useState(false);
   const [confetti, setConfetti] = useState(0);
+  const [showWinners, setShowWinners] = useState(false);
   const [bumped, setBumped] = useState(null);
   const [custom, setCustom] = useState(50);
   const rootRef = useRef();
@@ -77,14 +80,14 @@ export default function StageView({ config, saveConfig }) {
       const got = q.type === 'match'
         ? Object.fromEntries(qAnswers.map((a) => [a.playerId, q.items.filter((it, i) => a.picks?.[i] === it.answer).length * pts]))
         : Object.fromEntries(qAnswers.filter((a) => a.captionId === q.answer).map((a) => [a.playerId, pts]));
-      saveConfig({ ...addPoints(config, players, got, { perTeamOnce: true }), stage: { ...stage, index, revealed: true, awarded: { ...awarded, [key]: true } } });
+      saveConfig({ ...addPoints(config, players, got, { perTeamOnce: true, q }), stage: { ...stage, index, revealed: true, awarded: { ...awarded, [key]: true } } });
     } else setStage({ revealed: true });
   };
   const go = (d) => { const i = Math.max(0, Math.min(questions.length - 1, index + d)); sfx.whoosh(); setStage({ index: i, revealed: false, phase: 'idle' }); };
   const award = (id, pts) => {
     sfx.point(); setBumped(id + Date.now());
-    if (isIndividual(config)) saveConfig({ ...config, scores: { ...(config.scores || {}), [id]: (config.scores?.[id] || 0) + pts } });
-    else saveConfig({ ...config, teams: config.teams.map((t) => (t.id === id ? { ...t, score: t.score + pts } : t)) });
+    if (isIndividual(config)) saveConfig(addCat({ ...config, scores: { ...(config.scores || {}), [id]: (config.scores?.[id] || 0) + pts } }, q, { [id]: pts }));
+    else saveConfig(addCat({ ...config, teams: config.teams.map((t) => (t.id === id ? { ...t, score: t.score + pts } : t)) }, q, { [id]: pts }));
   };
   const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : rootRef.current?.requestFullscreen());
 
@@ -154,6 +157,7 @@ export default function StageView({ config, saveConfig }) {
             {ranked.slice(3).map((r, i) => <div key={r.id} className="flex justify-between rounded-xl bg-black/30 px-4 py-2"><span>#{i + 4} {r.emoji} {r.name}</span><span className="font-display text-neon">{r.score}</span></div>)}
           </div>
         )}
+        <GameWinners config={config} players={players} />
         <div className="flex gap-2">
           <button className="btn-ghost" onClick={() => setStage({ finished: false })}>← Back to last question</button>
           {!config.preview && <button className="btn-gold" onClick={async () => { if (await uiConfirm('Play again? Scores go to 0 and everyone returns to the lobby.')) await resetGame(config, saveConfig); }}>🔄 Play again</button>}
@@ -170,6 +174,12 @@ export default function StageView({ config, saveConfig }) {
   return (
     <div ref={rootRef} className="bg-stage min-h-[calc(100vh-64px)] flex flex-col lg:flex-row gap-4 p-4">
       <Confetti fire={confetti} />
+      {showWinners && (
+        <div className="fixed inset-0 z-50 bg-black/90 overflow-auto p-6 flex flex-col items-center gap-4" onClick={() => setShowWinners(false)}>
+          <GameWinners config={config} players={players} />
+          <button className="btn-ghost">Close</button>
+        </div>
+      )}
 
       {/* MAIN STAGE */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -308,6 +318,7 @@ export default function StageView({ config, saveConfig }) {
             </>
           )}
           <button className="btn-gold" onClick={reveal} disabled={revealed}><Eye size={16} />Reveal!</button>
+          <button className="btn-ghost" onClick={() => setShowWinners(true)}>🏅 Winners per game</button>
           {isLast
             ? <button className="btn-gold" onClick={() => { sfx.chime(); setConfetti(Date.now()); setStage({ finished: true }); }}>🏆 Final results</button>
             : <button className="btn-primary" onClick={() => go(1)}>Next <ChevronRight size={18} /></button>}
@@ -347,6 +358,33 @@ export default function StageView({ config, saveConfig }) {
         </div>
         <div className="flex items-center gap-2 text-xs text-white/50 mt-auto">Custom bonus <input type="number" className="input py-1" value={custom} onChange={(e) => setCustom(Number(e.target.value))} /></div>
       </aside>
+    </div>
+  );
+}
+
+/** Per-game winners (awards are given per game): top 3 for each game that has points. */
+export function GameWinners({ config, players, only }) {
+  const games = gameWinners(config, players).filter((g) => !only || g.key === only);
+  if (!games.length) return <p className="text-white/50 text-center">No game points yet. Winners show up here once a game awards points.</p>;
+  return (
+    <div className="w-full max-w-5xl">
+      <h2 className="font-display text-3xl text-center text-neon mb-3">🏅 Winners per game</h2>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {games.map((g) => {
+          const top = g.rows[0].score;
+          return (
+            <div key={g.key} className="card p-4 animate-pop">
+              <p className="font-display text-lg mb-2">{g.emoji} {g.label}</p>
+              {g.rows.slice(0, 3).map((r, i) => (
+                <div key={r.id} className={`flex justify-between rounded-xl px-3 py-1.5 mb-1 ${r.score === top ? 'bg-neon/20 border border-neon/60' : 'bg-black/30'}`}>
+                  <span>{r.score === top ? '🥇' : ['🥇', '🥈', '🥉'][i]} {r.emoji} {r.name}</span><span className="font-display text-neon">{r.score}</span>
+                </div>
+              ))}
+              {g.rows.filter((r) => r.score === top).length > 1 && <p className="text-xs text-amber-300 mt-1">Tie for first place!</p>}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

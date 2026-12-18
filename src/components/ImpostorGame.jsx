@@ -49,7 +49,7 @@ export default function ImpostorGame({ q, config, saveConfig, onCelebrate }) {
       const pts = {};
       if (caught) gVotes.filter((v) => v.captionId === imp.impostorId).forEach((v) => { pts[v.playerId] = (pts[v.playerId] || 0) + 100; });
       else if (imp.impostorId) pts[imp.impostorId] = 300;
-      next = addPoints(config, players, pts);
+      next = addPoints(config, players, pts, { q });
     }
     const snap = Object.fromEntries(gClues.map((c) => [c.playerId, tally(c.playerId)]));
     saveConfig({ ...next, stage: { ...st, phase: 'results', revealed: true, imp: { ...imp, caught, tally: awarded[imp.gid] ? imp.tally : snap }, awarded: { ...awarded, [imp.gid]: true } } });
