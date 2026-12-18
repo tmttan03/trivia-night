@@ -105,8 +105,9 @@ export default function StoryShowdown({ q, config, saveConfig, onCelebrate }) {
     return store.put(LIVE.votes, { id: `${matchQid(sd)}_${b.id}`, qid: matchQid(sd), playerId: b.id, captionId: String(i) });
   }));
 
+  // Plain render helpers (not components) so the timer ticking doesn't re-mount and re-animate the cards
   const Story = ({ i, big, win, lose, votes: n, showName }) => (
-    <div className={`rounded-2xl p-5 border-4 transition-all duration-500 animate-pop ${win ? 'border-neon bg-neon/15 scale-[1.03] shadow-2xl shadow-neon/40' : lose ? 'border-transparent bg-black/30 opacity-40' : 'border-electric/60 bg-gradient-to-br from-electric/40 to-purple-900/60'}`}>
+    <div key={`s${i}`} className={`rounded-2xl p-5 border-4 transition-all duration-500 animate-pop ${win ? 'border-neon bg-neon/15 scale-[1.03] shadow-2xl shadow-neon/40' : lose ? 'border-transparent bg-black/30 opacity-40' : 'border-electric/60 bg-gradient-to-br from-electric/40 to-purple-900/60'}`}>
       <div className="flex items-center gap-2 mb-2">
         <span className="font-display text-xl w-9 h-9 grid place-items-center rounded-lg bg-black/40">{sdLetter(sd, i)}</span>
         {n != null && <span className="ml-auto rounded-full bg-black/40 px-3 py-1 font-bold">🗳️ {n}</span>}
@@ -146,7 +147,7 @@ export default function StoryShowdown({ q, config, saveConfig, onCelebrate }) {
           <p className="font-display text-3xl text-center text-neon">🔮 Which story will be CROWNED? Predict on your phone! <span className="text-white/60 text-lg">({pVotes.length} predictions)</span></p>
           <p className="text-center text-white/60">Correct prediction: +{SD_POINTS.predict} · Champion’s author: +{SD_POINTS.champ}</p>
           <div className={`grid gap-3 ${sd.entrants.length > 4 ? 'md:grid-cols-2 lg:grid-cols-3' : 'md:grid-cols-2'}`}>
-            {sd.entrants.map((i) => <Story key={i} i={i} />)}
+            {sd.entrants.map((i) => <React.Fragment key={i}>{Story({ i })}</React.Fragment>)}
           </div>
           <div className="flex justify-center gap-2">
             {bots.length > 0 && <button className="btn-ghost text-sm" onClick={botsPredict}>🤖 Bots predict</button>}
@@ -159,9 +160,9 @@ export default function StoryShowdown({ q, config, saveConfig, onCelebrate }) {
         <>
           <p className="text-center font-display text-neon text-xl tracking-widest">{ROUND_NAME(sd.queue.flat().length)} · BATTLE {sd.queue.slice(0, sd.m + 1).filter((x) => x.length === 2).length} of {sd.queue.filter((x) => x.length === 2).length}</p>
           <div className="grid md:grid-cols-[1fr_auto_1fr] gap-4 items-center">
-            <Story i={cur[0]} big />
+            {Story({ i: cur[0], big: true })}
             <span className="font-display text-5xl text-center text-rose-400 animate-pulse">VS</span>
-            <Story i={cur[1]} big />
+            {Story({ i: cur[1], big: true })}
           </div>
           <p className="text-center text-white/70 text-lg">📱 Vote for your favorite! <b className="text-neon">{mVotes.length}</b> vote{mVotes.length === 1 ? '' : 's'} in</p>
           <div className="flex justify-center gap-2">
@@ -175,9 +176,9 @@ export default function StoryShowdown({ q, config, saveConfig, onCelebrate }) {
         <>
           <p className="text-center font-display text-3xl text-neon animate-pop">{sdLetter(sd, lastLog.w)} moves on! {lastLog.coin && <span className="text-amber-300 text-xl">(tie, decided by coin flip 🪙)</span>}</p>
           <div className="grid md:grid-cols-[1fr_auto_1fr] gap-4 items-center">
-            <Story i={lastLog.a} big win={lastLog.w === lastLog.a} lose={lastLog.w !== lastLog.a} votes={lastLog.va} />
+            {Story({ i: lastLog.a, big: true, win: lastLog.w === lastLog.a, lose: lastLog.w !== lastLog.a, votes: lastLog.va })}
             <span className="font-display text-4xl text-center text-white/40">VS</span>
-            <Story i={lastLog.b} big win={lastLog.w === lastLog.b} lose={lastLog.w !== lastLog.b} votes={lastLog.vb} />
+            {Story({ i: lastLog.b, big: true, win: lastLog.w === lastLog.b, lose: lastLog.w !== lastLog.b, votes: lastLog.vb })}
           </div>
           <button className="btn-primary self-center text-lg" onClick={nextMatch}>{settle(sd).champ != null ? <><Crown /> Crown the champion!</> : <><Swords /> Next battle</>}</button>
         </>
@@ -189,7 +190,7 @@ export default function StoryShowdown({ q, config, saveConfig, onCelebrate }) {
             <p className="text-6xl">👑</p>
             <p className="font-display text-4xl md:text-5xl neon-title">STORY CHAMPION!</p>
           </div>
-          <div className="max-w-3xl w-full self-center"><Story i={sd.champ} big win showName /></div>
+          <div className="max-w-3xl w-full self-center">{Story({ i: sd.champ, big: true, win: true, showName: true })}</div>
           <p className="text-center text-lg">
             🎉 +{SD_POINTS.champ} to <b className="text-neon">{items[sd.champ]?.answer}</b>
             {players.some((p) => sameName(p.name, items[sd.champ]?.answer)) ? '' : <span className="text-white/50 text-sm"> (not in the lobby, so no points)</span>}
@@ -228,7 +229,7 @@ export function ShowdownPhone({ q, config, me, votes }) {
     <div className="space-y-3 animate-pop">
       <p className="font-display text-neon">🔮 PREDICT THE CHAMPION</p>
       <p className="text-white/70 text-sm">Which story will win the whole bracket? +{SD_POINTS.predict} if you’re right.</p>
-      {sd.entrants.map((i) => <Btn key={i} i={i} qid={predQid(sd)} picked={myPred?.captionId === String(i)} />)}
+      {sd.entrants.map((i) => <React.Fragment key={i}>{Btn({ i, qid: predQid(sd), picked: myPred?.captionId === String(i) })}</React.Fragment>)}
       {myPred && <p className="text-center text-teal-300 text-sm">✔ Prediction locked in. Tap another to change.</p>}
     </div>
   );
@@ -238,9 +239,9 @@ export function ShowdownPhone({ q, config, me, votes }) {
     return (
       <div className="space-y-3 animate-pop">
         <p className="font-display text-neon">🥊 BATTLE! Which story is better?</p>
-        <Btn i={cur[0]} qid={matchQid(sd)} picked={mine?.captionId === String(cur[0])} />
+        {Btn({ i: cur[0], qid: matchQid(sd), picked: mine?.captionId === String(cur[0]) })}
         <p className="text-center font-display text-rose-400">VS</p>
-        <Btn i={cur[1]} qid={matchQid(sd)} picked={mine?.captionId === String(cur[1])} />
+        {Btn({ i: cur[1], qid: matchQid(sd), picked: mine?.captionId === String(cur[1]) })}
         <p className="text-center text-sm">{cur.some(own) ? <span className="text-amber-300">Your story is in this battle! 🤞 You can only vote for the other one.</span> : mine ? <span className="text-teal-300">✔ Voted. Tap the other to change.</span> : <span className="text-white/50">Tap your favorite!</span>}</p>
       </div>
     );

@@ -254,14 +254,14 @@ export default function StageView({ config, saveConfig }) {
                   <circle cx="50" cy="50" r="44" stroke="#ffffff22" strokeWidth="10" fill="none" />
                   <circle cx="50" cy="50" r="44" stroke={left <= 5 ? '#f43f5e' : '#facc15'} strokeWidth="10" fill="none" strokeLinecap="round" strokeDasharray={276.5} strokeDashoffset={276.5 * (1 - pct / 100)} className="transition-all duration-1000 ease-linear" />
                 </svg>
-                <span className={`absolute inset-0 grid place-items-center font-display ${left >= 60 ? 'text-2xl' : 'text-3xl'} ${left <= 5 ? 'text-rose-400 animate-pulse' : ''}`}>{fmt(left)}</span>
+                <span className={`absolute inset-0 grid place-items-center font-display ${left >= 60 ? 'text-2xl' : 'text-3xl'} ${left <= 5 ? 'text-rose-400' : ''}`}>{fmt(left)}</span>
               </div>
             </div>
             {stage.timerEnd && !revealed && left <= WARN_AT && ans && (
-              <div className={`mt-3 rounded-2xl border-2 p-3 animate-pop ${left === 0 ? 'border-rose-500 bg-rose-500/20' : 'border-amber-400 bg-amber-400/15'}`}>
+              <div className={`mt-3 rounded-2xl border-2 p-3 ${left === 0 ? 'border-rose-500 bg-rose-500/20' : 'border-amber-400 bg-amber-400/15'}`}>
                 <p className="font-display text-xl">{left === 0 ? '⏰ TIME’S UP!' : `⏰ ${left} seconds left! Lock in your answers!`}</p>
                 {waiting.length > 0
-                  ? <p className="text-white/80 mt-1">Still waiting on {waiting.length}: {waiting.slice(0, 12).map((p) => p.name).join(', ')}{waiting.length > 12 ? '…' : ''}</p>
+                  ? <p className="text-white/80 mt-1">Still waiting on {waiting.length}: {waiting.slice(0, 12).map((p) => `${p.bot ? '🤖 ' : ''}${p.name}`).join(', ')}{waiting.length > 12 ? '…' : ''}</p>
                   : <p className="text-teal-300 mt-1">✔ Everyone is in!</p>}
               </div>
             )}

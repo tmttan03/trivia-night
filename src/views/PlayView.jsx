@@ -90,7 +90,7 @@ export default function PlayView({ config }) {
         tLeft === 0 ? (
           <div className="rounded-2xl border-2 border-rose-500 bg-rose-500/20 p-3 text-center font-display text-xl">⏰ Time’s up!</div>
         ) : tLeft <= WARN_AT && !iAnswered ? (
-          <div className="rounded-2xl border-2 border-amber-400 bg-amber-400/20 p-3 text-center animate-pulse">
+          <div className="rounded-2xl border-2 border-amber-400 bg-amber-400/20 p-3 text-center">
             <p className="font-display text-xl">⏰ Hurry! {tLeft}s left</p>
             <p className="text-sm">You haven’t answered yet. Lock it in before time runs out!</p>
           </div>
