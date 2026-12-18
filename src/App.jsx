@@ -1,5 +1,5 @@
 import { uiConfirm } from './lib/dialog.jsx';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Gamepad2, HelpCircle, Mic2, Send, Settings2, Tv } from 'lucide-react';
 import { store, isShared, hasSession, GAME_ID, leaveSession, DB_ERROR_EVENT } from './lib/storage.js';
 import SessionView from './views/SessionView.jsx';
@@ -23,7 +23,15 @@ export default function App() {
   const fallback = useMemo(defaultConfig, []);
   const config = remoteConfig ? { ...fallback, ...remoteConfig, settings: { ...fallback.settings, ...remoteConfig.settings } } : fallback;
 
-  useEffect(() => (hasSession ? store.subscribe(setSubs, setRemoteConfig) : undefined), []);
+  // Ignore an older copy of the config that arrives right after we saved a newer one
+  // (a slow refresh could otherwise roll the stage back a step and the next save would keep the old state).
+  const lastSave = useRef({ rev: 0, at: 0 });
+  const onRemoteConfig = (cfg) => {
+    const { rev, at } = lastSave.current;
+    if (cfg && (cfg.rev || 0) < rev && Date.now() - at < 4000) return;
+    setRemoteConfig(cfg);
+  };
+  useEffect(() => (hasSession ? store.subscribe(setSubs, onRemoteConfig) : undefined), []);
   useEffect(() => { const h = () => setView(fromHash()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
   // One-time migration: add the PH team lore pack to games created before it existed
   useEffect(() => {
@@ -55,7 +63,11 @@ export default function App() {
   const [dbError, setDbError] = useState('');
   useEffect(() => { const h = (e) => setDbError(e.detail); window.addEventListener(DB_ERROR_EVENT, h); return () => window.removeEventListener(DB_ERROR_EVENT, h); }, []);
   const nav = (v) => { location.hash = v; setView(v); };
-  const saveConfig = (c) => { setRemoteConfig(c); return store.saveConfig(c); };
+  const saveConfig = (c) => {
+    const next = { ...c, rev: Math.max(Date.now(), (c.rev || 0) + 1) };
+    lastSave.current = { rev: next.rev, at: Date.now() };
+    setRemoteConfig(next); return store.saveConfig(next);
+  };
 
   return (
     <div className="min-h-screen bg-stage">

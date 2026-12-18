@@ -150,6 +150,8 @@ async function del(col, id) {
   refresh(col);
 }
 
+let configChain = Promise.resolve();
+let pendingConfig = null;
 const supabase = {
   subscribe(onSubs, onConfig) {
     const a = watch('submissions', (rows) => onSubs(rows.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0))));
@@ -164,7 +166,17 @@ const supabase = {
     for (const s of list) await upsert('submissions', s.id, s);
     refresh('submissions');
   },
-  saveConfig: (config) => upsert('config', 'main', config),
+  // Config saves go out one at a time, newest last: two quick saves (e.g. a phase change then the timer)
+  // could otherwise land out of order and the older one would overwrite the newer one.
+  saveConfig(config) {
+    pendingConfig = config;
+    configChain = configChain.then(async () => {
+      if (!pendingConfig) return;
+      const c = pendingConfig; pendingConfig = null;
+      await upsert('config', 'main', c).catch(() => {});
+    });
+    return configChain;
+  },
   subscribeList: (col, cb) => watch(col, cb),
   remove: (col, id) => del(col, id),
   async clear(col) { const c = await sb(); await c.from(T).delete().eq('game_id', GAME_ID).eq('col', col); refresh(col); },
